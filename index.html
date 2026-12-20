@@ -1,0 +1,180 @@
+
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BABU NEXA AI</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#090914;color:white;
+ font-family:Arial,sans-serif;
+}
+header{
+ padding:22px;background:#15152a;
+ border-bottom:1px solid #393952;
+ font-size:25px;font-weight:bold;
+}
+header span{color:#a78bfa}
+.container{padding:18px;max-width:750px;margin:auto}
+.welcome{
+ padding:22px;border-radius:18px;
+ background:linear-gradient(135deg,#29204d,#15152a);
+ margin-bottom:22px;
+}
+.welcome h2{font-size:25px}
+.welcome p{color:#c5c2dc}
+h3{margin-top:25px}
+.agents{
+ display:grid;grid-template-columns:1fr 1fr;gap:12px;
+}
+.agent{
+ background:#19192b;padding:17px;
+ border:1px solid #373750;border-radius:15px;
+ cursor:pointer;
+}
+.agent:active{background:#39305f}
+.agent b{display:block;margin-top:9px}
+.agent small{color:#aaa}
+.chat{
+ margin-top:22px;background:#171728;
+ border-radius:16px;padding:15px;
+}
+#messages{
+ height:240px;overflow-y:auto;
+ padding:8px;color:#eee;
+}
+.msg{padding:12px;margin:9px 0;
+ border-radius:12px;background:#292940;
+ overflow-wrap:anywhere}
+.user{background:#453477}
+input{
+ width:100%;padding:15px;
+ border-radius:12px;border:1px solid #555;
+ background:#25253a;color:white;
+ font-size:16px;
+}
+button{
+ padding:13px 17px;border:0;
+ border-radius:10px;background:#8b5cf6;
+ color:white;font-weight:bold;
+ margin-top:10px;cursor:pointer;
+}
+.controls{display:flex;gap:8px;flex-wrap:wrap}
+footer{text-align:center;padding:25px;color:#999}
+</style>
+</head>
+<body>
+
+<header>✦ BABU <span>NEXA AI</span></header>
+
+<div class="container">
+
+<div class="welcome">
+<h2>Namaste! ❤️</h2>
+<h3>Main BABU NEXA AI hoon.</h3>
+<p>Aapka personal AI assistant. Aap kya karna chahte hain?</p>
+</div>
+
+<h3>🤖 Your 6 AI Agents</h3>
+
+<div class="agents">
+<div class="agent" onclick="selectAgent('Personal Assistant')">
+🌟 <b>Personal Assistant</b>
+<small>Daily tasks aur help</small>
+</div>
+<div class="agent" onclick="selectAgent('Voice Assistant')">
+🎙️ <b>Voice Assistant</b>
+<small>Bolkar baat karein</small>
+</div>
+<div class="agent" onclick="selectAgent('Coding Agent')">
+💻 <b>Coding Agent</b>
+<small>Code aur programming</small>
+</div>
+<div class="agent" onclick="selectAgent('Knowledge Agent')">
+🧠 <b>Knowledge Agent</b>
+<small>Questions aur learning</small>
+</div>
+<div class="agent" onclick="selectAgent('Image Creator')">
+🎨 <b>Image Creator</b>
+<small>Image creation assistant</small>
+</div>
+<div class="agent" onclick="selectAgent('App Builder')">
+🚀 <b>App Builder</b>
+<small>Website aur app creation</small>
+</div>
+</div>
+
+<div class="chat">
+<h3 id="agentName">💬 BABU NEXA AI Chat</h3>
+<div id="messages">
+<div class="msg">Namaste! ❤️ Mujhse kuch bhi poochhiye.</div>
+</div>
+
+<input id="question" placeholder="Apna sawal likhiye...">
+
+<div class="controls">
+<button onclick="sendMessage()">SEND ➤</button>
+<button onclick="startVoice()">🎙️ Speak</button>
+<button onclick="speakLast()">🔊 Listen</button>
+</div>
+</div>
+</div>
+
+<footer>© 2026 BABU NEXA AI | Made with ❤️</footer>
+
+<script>
+let currentAgent="Personal Assistant";
+let lastReply="Namaste! Main aapki madad ke liye hoon.";
+
+function selectAgent(name){
+ currentAgent=name;
+ document.getElementById("agentName").innerText="🤖 "+name;
+ addMessage("Selected Agent: "+name,false);
+}
+
+function addMessage(text,isUser){
+ let box=document.getElementById("messages");
+ let div=document.createElement("div");
+ div.className="msg "+(isUser?"user":"");
+ div.textContent=(isUser?"You: ":"BABU NEXA AI: ")+text;
+ box.appendChild(div);
+ box.scrollTop=box.scrollHeight;
+}
+
+function sendMessage(){
+ let input=document.getElementById("question");
+ let q=input.value.trim();
+ if(!q)return;
+ addMessage(q,true);
+ input.value="";
+ lastReply="Namaste! Aapka message mil gaya. "+currentAgent+" selected hai. Real AI service connect hone ke baad main aapko jawab de paunga.";
+ addMessage(lastReply,false);
+}
+
+function startVoice(){
+ let Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!Speech){alert("Voice recognition ke liye Chrome browser use karein.");return;}
+ let rec=new Speech();
+ rec.lang="hi-IN";
+ rec.onresult=e=>{
+ document.getElementById("question").value=e.results[0][0].transcript;
+ sendMessage();
+ };
+ rec.start();
+}
+
+function speakLast(){
+ if(!window.speechSynthesis){alert("Voice output supported nahi hai.");return;}
+ let speech=new SpeechSynthesisUtterance(lastReply);
+ speech.lang="hi-IN";
+ speechSynthesis.speak(speech);
+}
+
+document.getElementById("question").addEventListener("keydown",e=>{
+ if(e.key==="Enter")sendMessage();
+});
+</script>
+</body>
+</html>
