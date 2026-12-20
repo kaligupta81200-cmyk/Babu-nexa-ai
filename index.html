@@ -143,14 +143,32 @@ function addMessage(text,isUser){
  box.scrollTop=box.scrollHeight;
 }
 
-function sendMessage(){
+async function sendMessage(){
  let input=document.getElementById("question");
  let q=input.value.trim();
  if(!q)return;
  addMessage(q,true);
  input.value="";
- lastReply="Namaste! Aapka message mil gaya. "+currentAgent+" selected hai. Real AI service connect hone ke baad main aapko jawab de paunga.";
- addMessage(lastReply,false);
+ const sendButton=document.querySelector('.controls button');
+ if(sendButton)sendButton.disabled=true;
+ addMessage("Soch raha hoon... ❤️",false);
+ const pending=document.getElementById("messages").lastElementChild;
+ try{
+  const response=await fetch("/api/chat",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({message:q,agent:currentAgent})
+  });
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||"AI service se jawab nahi mila.");
+  lastReply=data.reply||"Mujhe jawab nahi mil paya.";
+  pending.textContent="BABU NEXA AI: "+lastReply;
+ }catch(error){
+  lastReply="Maaf kijiye, AI se connection nahi ho paya. "+error.message;
+  pending.textContent="BABU NEXA AI: "+lastReply;
+ }finally{
+  if(sendButton)sendButton.disabled=false;
+ }
 }
 
 function startVoice(){
