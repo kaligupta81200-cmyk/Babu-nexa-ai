@@ -8,12 +8,10 @@ export async function onRequestPost({ request, env }) {
       return Response.json({ error: "Message is required" }, { status: 400 });
     }
 
-    // Keep OPENAI as a backwards-compatible name for the existing Cloudflare secret.
-    // The endpoint below is Gemini, so the secret value must be a Google AI Studio API key.
-    const apiKey = env.GEMINI_API_KEY || env.OPENAI;
+    const apiKey = env.OPENAI;
     if (!apiKey) {
       return Response.json(
-        { error: "API key missing. Add GEMINI_API_KEY (Google AI Studio key) in Cloudflare Pages secrets." },
+        { error: "OPENAI secret missing. Add your OpenAI API key in Cloudflare Pages > Settings > Variables and secrets." },
         { status: 500 }
       );
     }
@@ -29,14 +27,18 @@ export async function onRequestPost({ request, env }) {
     const systemInstruction = instructions[agent] || instructions["Personal Assistant"];
 
     const response = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(apiKey),
+      "https://api.openai.com/v1/chat/completions,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemInstruction }] },
-          contents: [{ role: "user", parts: [{ text: message }] }],
-          generationConfig: { temperature: 0.7, maxOutputTokens: 1200 }
+          model: "gpt-4o-mini",
+          messages: [
+            { role: "system", content: systemInstruction },
+            { role: "user", content: message }
+          ],
+          temperature: 0.7,
+          max_tokens: 1200
         })
       }
     );
@@ -44,15 +46,12 @@ export async function onRequestPost({ request, env }) {
     const data = await response.json();
     if (!response.ok) {
       return Response.json(
-        { error: data.error?.message || "AI provider request failed" },
+        { error: data.error?.message || "OpenAI request failed" },
         { status: 502 }
       );
     }
 
-    const reply = data.candidates?.[0]?.content?.parts
-      ?.map(part => part.text || "")
-      .join("")
-      .trim() || "Mujhe jawab nahi mil paya.";
+    const reply = data.choices?.[0]?.message?.content?.trim() || "Mujhe jawab nahi mil paya.";
 
     return Response.json({ reply });
   } catch (error) {
