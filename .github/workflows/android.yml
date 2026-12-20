@@ -1,0 +1,155 @@
+name: Build BABU NEXA AI APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Create Android project
+        run: |
+          mkdir -p app/src/main/java/com/babunexa/ai
+          mkdir -p app/src/main/res/values
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "BABUNEXAAI"
+          include ':app'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+          android {
+              namespace 'com.babunexa.ai'
+              compileSdk 35
+              defaultConfig {
+                  applicationId 'com.babunexa.ai'
+                  minSdk 23
+                  targetSdk 35
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                  android:label="BABU NEXA AI"
+                  android:usesCleartextTraffic="false">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/babunexa/ai/MainActivity.java <<'EOF'
+          package com.babunexa.ai;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.graphics.Color;
+          import android.view.Gravity;
+          import android.widget.*;
+
+          public class MainActivity extends Activity {
+              public void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  LinearLayout root = new LinearLayout(this);
+                  root.setOrientation(1);
+                  root.setPadding(24,40,24,24);
+                  root.setBackgroundColor(Color.rgb(20,18,35));
+
+                  TextView title = new TextView(this);
+                  title.setText("✦ BABU NEXA AI");
+                  title.setTextSize(28);
+                  title.setTextColor(Color.WHITE);
+                  root.addView(title);
+
+                  TextView welcome = new TextView(this);
+                  welcome.setText("Namaste! ❤️ Main BABU NEXA AI hoon.");
+                  welcome.setTextColor(Color.WHITE);
+                  welcome.setTextSize(18);
+                  welcome.setPadding(0,40,0,30);
+                  root.addView(welcome);
+
+                  EditText input = new EditText(this);
+                  input.setHint("Apna sawal likhiye...");
+                  input.setTextColor(Color.WHITE);
+                  input.setHintTextColor(Color.LTGRAY);
+                  root.addView(input);
+
+                  Button send = new Button(this);
+                  send.setText("Send");
+                  root.addView(send);
+
+                  TextView reply = new TextView(this);
+                  reply.setTextColor(Color.WHITE);
+                  reply.setTextSize(18);
+                  reply.setPadding(0,25,0,0);
+                  root.addView(reply);
+
+                  send.setOnClickListener(v -> {
+                      String q = input.getText().toString();
+                      if (!q.trim().isEmpty()) {
+                          reply.setText("Aapka message: " + q +
+                          "\n\nAI service connect karna abhi baaki hai.");
+                      }
+                  });
+                  setContentView(root);
+              }
+          }
+          EOF
+
+          sed -i 's/MainActivity.kt/MainActivity.java/' app/src/main/AndroidManifest.xml || true
+
+      - name: Build APK
+        run: gradle assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BABU-NEXA-AI-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
