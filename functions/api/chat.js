@@ -27,7 +27,7 @@ export async function onRequestPost({ request, env }) {
     const systemInstruction = instructions[agent] || instructions["Personal Assistant"];
 
     const response = await fetch(
-      "https://api.openai.com/v1/chat/completions,
+      "https://api.openai.com/v1/chat/completions",
       {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey },
