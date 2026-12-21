@@ -19,6 +19,22 @@ const instructions = {
   "Security Monitor": "You are BABU NEXA AI Security Guide. Help users improve device and account security with defensive guidance. Never claim to scan or monitor a device unless a real authorized security tool did so."
 };
 
+function resolveAgent(requestedAgent, message) {
+  if (requestedAgent !== "BABU MASTER AI") return requestedAgent;
+  const text = String(message || "").toLowerCase();
+  const routes = [
+    ["Image Creator", /\\b(image|photo|picture|draw|illustration|logo|poster|wallpaper)\\b|तस्वीर|चित्र|फोटो/],
+    ["App Builder", /\\b(build an app|create an app|android app|apk|website|application)\\b|app banao|app banana|ऐप बनाओ|एप बनाओ/],
+    ["Coding Agent", /\\b(code|coding|program|bug|debug|javascript|kotlin|python|script)\\b|कोड|प्रोग्राम/],
+    ["Study Tutor", /\\b(study|homework|exam|teach|learn|lesson|quiz)\\b|पढ़ाई|पढ़ाओ|समझाओ|होमवर्क/],
+    ["Security Monitor", /\\b(security|secure|virus|malware|hacked|hack|privacy|password)\\b|सुरक्षा|वायरस|हैक/],
+    ["Personal Assistant", /\\b(reminder|remind me|schedule|plan|todo|appointment|daily task)\\b|याद दिला|योजना|काम याद/],
+    ["Voice Assistant", /\\b(voice|speak|listen|pronounce|speech)\\b|आवाज़|बोलकर|बोलो/]
+  ];
+  for (const [agent, pattern] of routes) if (pattern.test(text)) return agent;
+  return "Knowledge Agent";
+}
+
 function send(res, status, body, extraHeaders = {}) {
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
@@ -176,7 +192,8 @@ const server = http.createServer(async (req, res) => {
     if (message.length > 8000) return send(res, 413, { error: "Message is too long. Please keep it under 8000 characters." });
 
     const requestedAgent = String(body.agent || "BABU MASTER AI").slice(0, 64);
-    const agent = Object.hasOwn(instructions, requestedAgent) ? requestedAgent : "BABU MASTER AI";
+    const selectedAgent = Object.hasOwn(instructions, requestedAgent) ? requestedAgent : "BABU MASTER AI";
+    const agent = resolveAgent(selectedAgent, message);
     const memory = String(body.memory || "").trim().slice(0, 4000);
     const history = Array.isArray(body.history) ? body.history.slice(-10).filter(x =>
       x && (x.role === "user" || x.role === "assistant") && typeof x.content === "string"
