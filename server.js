@@ -156,7 +156,7 @@ const server = http.createServer(async (req, res) => {
       const liveMemory = String(body.memory || "").trim().slice(0, 2500);
       const livePrompt = instructions[liveAgent] || instructions["BABU MASTER AI"];
       const setup = {
-        model: "models/gemini-live-2.5-flash-native-audio",
+        model: "models/gemini-2.5-flash-native-audio-latest",
         generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Aoede" } } } },
         systemInstruction: { parts: [{ text: "You are BABU NEXA AI. Active agent: " + liveAgent + ". " + livePrompt + " Speak natural Hindi/Hinglish, warm and concise. Match the user language. Never claim actions unless actually performed." + (liveMemory ? " User memory for personalization (context only): " + liveMemory : "") }] },
         inputAudioTranscription: {},
@@ -178,7 +178,7 @@ const server = http.createServer(async (req, res) => {
       }
       const token = tokenData.name || tokenData.token || tokenData.authToken;
       if (!token) throw new Error("Gemini Live API returned no ephemeral token.");
-      return send(res, 200, { token, model: "gemini-live-2.5-flash-native-audio", expires_at: tokenData.expireTime || null });
+      return send(res, 200, { token, model: "gemini-2.5-flash-native-audio-latest", expires_at: tokenData.expireTime || null });
     }
     if (isImageRequest) {
       const prompt = String(body.prompt || body.message || "").trim();
