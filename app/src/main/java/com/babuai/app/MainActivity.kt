@@ -236,7 +236,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     requestMethod = "POST"; connectTimeout = 15000; readTimeout = 30000
                     doOutput = true; setRequestProperty("Content-Type", "application/json")
                 }
-                connection.outputStream.use { it.write("{}".toByteArray(Charsets.UTF_8)) }
+                val tokenPayload = JSONObject().put("agent", agent).put("memory", prefs.getString("user_memory", "") ?: "")\n                connection.outputStream.use { it.write(tokenPayload.toString().toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
                 val body = (if (code in 200..299) connection.inputStream else connection.errorStream).bufferedReader().use { it.readText() }
                 val result = JSONObject(body)
