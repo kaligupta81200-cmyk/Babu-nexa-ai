@@ -20,6 +20,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Validate backend JavaScript
+        run: node --check server.js
       - name: Build debug APK
         shell: bash
         run: |
