@@ -64,7 +64,10 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_KEYSTORE_PATH: release.keystore
         run: |
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/release.keystore
+          # Accept either the raw base64 value or a copied KEY=value line; remove whitespace safely.
+          KEYSTORE_B64="$(printf '%s' "$ANDROID_KEYSTORE_BASE64" | sed 's/^ANDROID_KEYSTORE_BASE64=//' | tr -d '[:space:]')"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > app/release.keystore
+          keytool -list -keystore app/release.keystore -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
           gradle :app:assembleRelease --no-daemon
       - name: Upload signed release APK
         if: success() && steps.release-config.outputs.ready == 'true'
