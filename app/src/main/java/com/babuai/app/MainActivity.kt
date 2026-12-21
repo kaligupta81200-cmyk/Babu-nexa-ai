@@ -55,6 +55,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(TextView(this).apply { text="✦ BABU NEXA AI"; textSize=25f; setTextColor(-1); setPadding(4,12,4,12) })
         root.addView(TextView(this).apply { text="Hindi AI saathi • Master AI + specialist agents"; setTextColor(0xFFB9C5D8.toInt()); textSize=14f })
         root.addView(Button(this).apply { text="⚙ AI Server Settings"; styleButton(this); setOnClickListener { serverSettings() } })
+        root.addView(Button(this).apply { text="🎙 BABU Voice Settings"; styleButton(this); setOnClickListener { voiceSettings() } })
         val agentScroll=HorizontalScrollView(this)
         val agentRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
         agents.forEach { name -> agentRow.addView(Button(this).apply { text=name; styleButton(this, name==agents[0]); setOnClickListener { agent=name; prefs.edit().putString("selected_agent",name).apply(); toast("$name selected") } }) }
@@ -273,7 +274,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val result=tts?.speak(text,TextToSpeech.QUEUE_FLUSH,null,utteranceId)
         if(result==TextToSpeech.ERROR) { processingRequest=false }
     }
-    override fun onInit(status:Int) { if(status==TextToSpeech.SUCCESS) tts?.setLanguage(Locale("hi","IN")) }
+    private fun voiceSettings() {
+        val pitch = SeekBar(this).apply { max = 100; progress = ((prefs.getFloat("tts_pitch", 1.12f) - 0.5f) * 100).toInt().coerceIn(0, 100) }
+        val rate = SeekBar(this).apply { max = 100; progress = ((prefs.getFloat("tts_rate", 0.95f) - 0.5f) * 100).toInt().coerceIn(0, 100) }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 8, 28, 0); addView(TextView(this@MainActivity).apply { text = "Voice pitch"; setTextColor(Color.WHITE) }); addView(pitch); addView(TextView(this@MainActivity).apply { text = "Speaking speed"; setTextColor(Color.WHITE) }); addView(rate); addView(TextView(this@MainActivity).apply { text = "Hindi voice availability depends on the speech engine installed on this phone."; setTextColor(0xFFB9C5D8.toInt()) }) }
+        AlertDialog.Builder(this).setTitle("BABU Voice Settings").setMessage("Feminine-style voice tuning").setView(content).setPositiveButton("Save & Test") { _, _ ->
+            val p = 0.5f + pitch.progress / 100f; val r = 0.5f + rate.progress / 100f
+            prefs.edit().putFloat("tts_pitch", p).putFloat("tts_rate", r).apply()
+            tts?.setLanguage(Locale("hi", "IN")); tts?.setPitch(p); tts?.setSpeechRate(r)
+            tts?.speak("Namaste! Main BABU hoon. Main aapse Hindi mein baat karungi.", TextToSpeech.QUEUE_FLUSH, null, "babu-voice-test")
+        }.setNegativeButton("Cancel", null).show()
+    }
+    override fun onInit(status:Int) { if(status==TextToSpeech.SUCCESS) { tts?.setLanguage(Locale("hi","IN")); tts?.setPitch(prefs.getFloat("tts_pitch",1.12f)); tts?.setSpeechRate(prefs.getFloat("tts_rate",0.95f)) } }
     override fun onPause() { appPaused=true; super.onPause() }
     override fun onResume() { super.onResume(); appPaused=false; if(::handsFreeButton.isInitialized) { handsFree=prefs.getBoolean("hands_free_enabled",false); handsFreeButton.text=if(handsFree) "■ Hands-free OFF" else "▶ Hands-free ON" } }
     override fun onDestroy(){ handler.removeCallbacksAndMessages(null); tts?.shutdown(); super.onDestroy() }
