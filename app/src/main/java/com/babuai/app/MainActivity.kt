@@ -71,6 +71,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(Button(this).apply { text="🛡 Security Check"; setOnClickListener { securityCheck() } })
         root.addView(actions); setContentView(root)
         say("Namaste! Main BABU MASTER AI hoon. Main aapke liye sahi specialist agent chun sakta hoon. Apna sawaal poochhiye.")
+        if(prefs.getBoolean("hands_free_enabled",false) && checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) {
+            handler.postDelayed({ startHandsFree() },900)
+        }
     }
     private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
     private fun securityCheck() {
@@ -208,7 +211,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
     private fun startHandsFree() {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { toast("Speech recognition available nahi hai"); return }
-        handsFree=true; waitingForCommand=false; handsFreeButton.text="■ Hands-free OFF"
+        handsFree=true; waitingForCommand=false; prefs.edit().putBoolean("hands_free_enabled",true).apply(); handsFreeButton.text="■ Hands-free OFF"
         speech=SpeechRecognizer.createSpeechRecognizer(this)
         speech?.setRecognitionListener(object: RecognitionListener {
             override fun onReadyForSpeech(params: android.os.Bundle?) {}
@@ -240,7 +243,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try { speech?.startListening(intent) } catch (_:Exception) { if(handsFree) handler.postDelayed({ startListeningCycle() },1000) }
     }
     private fun stopHandsFree() {
-        handsFree=false; waitingForCommand=false; handler.removeCallbacksAndMessages(null)
+        handsFree=false; waitingForCommand=false; prefs.edit().putBoolean("hands_free_enabled",false).apply(); handler.removeCallbacksAndMessages(null)
         try { speech?.stopListening(); speech?.cancel(); speech?.destroy() } catch (_:Exception) {}
         speech=null
         if(::handsFreeButton.isInitialized) handsFreeButton.text="▶ Hands-free ON"
