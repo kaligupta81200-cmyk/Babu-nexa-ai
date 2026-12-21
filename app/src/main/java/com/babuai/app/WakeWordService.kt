@@ -182,7 +182,6 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
             try {
                 val backend = prefs.getString("backend_url", "https://babu-nexa-ai-api.onrender.com/api/chat")?.trim().orEmpty()
                 if (!backend.startsWith("https://")) error("AI server URL is not configured.")
-                val memory = prefs.getString("user_memory", "") ?: ""
                 val history = try { JSONArray(prefs.getString("chat_history", "[]")) } catch (_: Exception) { JSONArray() }
                 val agent = prefs.getString("selected_agent", "BABU MASTER AI") ?: "BABU MASTER AI"
                 val payload = JSONObject().put("message", command).put("agent", agent).put("history", history).put("memory", memory)
