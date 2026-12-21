@@ -4,7 +4,7 @@ on:
   push:
     branches: [ main ]
 concurrency:
-  group: babu-nexa-apk-${{ github.ref }}
+  group: babu-nexa-apk-${{ github.sha }}
   cancel-in-progress: true
 permissions:
   contents: read
