@@ -11,6 +11,7 @@ import android.speech.SpeechRecognizer
 import android.content.Intent
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.widget.*
 import android.app.AlertDialog
 import org.json.JSONObject
@@ -21,7 +22,7 @@ import java.util.Locale
 import kotlin.concurrent.thread
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
-    private val agents = listOf("BABU MASTER AI","Personal Assistant","Voice Assistant","Coding Agent","Knowledge Agent","Image Creator","App Builder")
+    private val agents = listOf("BABU MASTER AI","Personal Assistant","Voice Assistant","Coding Agent","Knowledge Agent","Image Creator","App Builder","Study Tutor","Security Monitor")
     private var agent = agents[0]
     private lateinit var log: LinearLayout
     private lateinit var entry: EditText
@@ -29,6 +30,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var speech: SpeechRecognizer? = null
     private var handsFree = false
     private var waitingForCommand = false
+    private var processingRequest = false
     private lateinit var handsFreeButton: Button
     private val handler = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("babu_settings", MODE_PRIVATE) }
@@ -74,8 +76,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         prefs.edit().putString("chat_history",next.toString()).apply()
     }
     private fun ask(message:String) {
+        processingRequest = true
         say(message,true)
-        if(backend.isBlank() || !backend.startsWith("https://")) { say("AI server abhi configure nahi hai. Server Settings mein deployed backend URL save karna hoga."); return }
+        if(backend.isBlank() || !backend.startsWith("https://")) { say("AI server abhi configure nahi hai. Server Settings mein deployed backend URL save karna hoga."); processingRequest=false; return }
         say("$agent soch raha hai…")
         thread {
             var c:HttpURLConnection?=null
@@ -89,8 +92,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (!result.has("reply")) error(result.optString("error", "AI service se jawab nahi mila."))
                 val answer=result.optString("reply","Jawab nahi mila.")
                 saveTurn(message,answer)
-                runOnUiThread { say(answer); tts?.speak(answer,TextToSpeech.QUEUE_FLUSH,null,"babu") }
-            } catch(e:Exception) { runOnUiThread { say("AI connection error: "+(e.message ?: "Internet ya backend check karein.")) } }
+                runOnUiThread { say(answer); speakAndResume(answer, "babu") }
+            } catch(e:Exception) { runOnUiThread { say("AI connection error: "+(e.message ?: "Internet ya backend check karein.")); processingRequest=false; if(handsFree) handler.postDelayed({ startListeningCycle() },1200) } }
             finally { c?.disconnect() }
         }
     }
@@ -117,9 +120,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val trigger=wake.firstOrNull { lower.contains(it) }
                 if(trigger!=null) {
                     val command=spoken.substring(lower.indexOf(trigger)+trigger.length).trim()
-                    if(command.isNotBlank()) ask(command) else { waitingForCommand=true; tts?.speak("Ji, boliye",TextToSpeech.QUEUE_FLUSH,null,"wake") }
+                    if(command.isNotBlank()) ask(command) else { waitingForCommand=true; speakAndResume("Ji, boliye", "wake") }
                 } else if(waitingForCommand) { waitingForCommand=false; if(lower.contains("stop listening") || lower.contains("band ho ja")) stopHandsFree() else ask(spoken) }
-                if(handsFree) handler.postDelayed({ startListeningCycle() },600)
+                if(handsFree && !processingRequest) handler.postDelayed({ startListeningCycle() },600)
             }
             override fun onPartialResults(partialResults: android.os.Bundle?) {}
             override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
@@ -128,7 +131,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         startListeningCycle()
     }
     private fun startListeningCycle() {
-        if(!handsFree || isFinishing) return
+        if(!handsFree || isFinishing || processingRequest) return
         val intent=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); putExtra(RecognizerIntent.EXTRA_LANGUAGE,"hi-IN"); putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1) }
         try { speech?.startListening(intent) } catch (_:Exception) { if(handsFree) handler.postDelayed({ startListeningCycle() },1000) }
     }
@@ -139,12 +142,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if(::handsFreeButton.isInitialized) handsFreeButton.text="▶ Hands-free ON"
     }
 
-    private fun listen() { try { startActivityForResult(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); putExtra(RecognizerIntent.EXTRA_LANGUAGE,"hi-IN") },41) } catch(e:Exception){toast("Voice input available nahi hai")} }
+    private fun listen() { if(checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 41); return }; try { startActivityForResult(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); putExtra(RecognizerIntent.EXTRA_LANGUAGE,"hi-IN") },41) } catch(e:Exception){toast("Voice input available nahi hai")} }
     @Deprecated("legacy callback")
     override fun onActivityResult(r:Int, code:Int, data:Intent?) { super.onActivityResult(r,code,data); if(r==41 && code==RESULT_OK) data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let{ask(it)} }
-    override fun onRequestPermissionsResult(requestCode:Int, permissions:Array<out String>, grantResults:IntArray) { super.onRequestPermissionsResult(requestCode,permissions,grantResults); if(requestCode==43 && grantResults.isNotEmpty() && grantResults[0]==PackageManager.PERMISSION_GRANTED) startHandsFree() }
+    override fun onRequestPermissionsResult(requestCode:Int, permissions:Array<out String>, grantResults:IntArray) { super.onRequestPermissionsResult(requestCode,permissions,grantResults); if(grantResults.isNotEmpty() && grantResults[0]==PackageManager.PERMISSION_GRANTED) { if(requestCode==43) startHandsFree(); if(requestCode==41) listen() } }
+    private fun speakAndResume(text:String, utteranceId:String) {
+        processingRequest = true
+        tts?.setOnUtteranceProgressListener(object: UtteranceProgressListener() {
+            override fun onStart(id:String?) {}
+            override fun onDone(id:String?) { runOnUiThread { processingRequest=false; if(handsFree) handler.postDelayed({ startListeningCycle() },500) } }
+            @Deprecated("legacy callback")
+            override fun onError(id:String?) { runOnUiThread { processingRequest=false; if(handsFree) handler.postDelayed({ startListeningCycle() },800) } }
+        })
+        val result=tts?.speak(text,TextToSpeech.QUEUE_FLUSH,null,utteranceId)
+        if(result==TextToSpeech.ERROR) { processingRequest=false; if(handsFree) handler.postDelayed({ startListeningCycle() },800) }
+    }
     override fun onInit(status:Int) { if(status==TextToSpeech.SUCCESS) tts?.setLanguage(Locale("hi","IN")) }
     override fun onPause() { if(handsFree) try { speech?.stopListening() } catch (_:Exception) {}; super.onPause() }
     override fun onResume() { super.onResume(); if(handsFree) handler.postDelayed({ startListeningCycle() },700) }
-    override fun onDestroy(){stopHandsFree();tts?.shutdown();super.onDestroy()}
+    override fun onDestroy(){ handsFree=false; handler.removeCallbacksAndMessages(null); try { speech?.cancel(); speech?.destroy() } catch (_:Exception) {}; speech=null; tts?.shutdown(); super.onDestroy() }
 }
