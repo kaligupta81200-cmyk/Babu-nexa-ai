@@ -22,6 +22,16 @@ jobs:
           gradle-version: '8.9'
       - name: Validate backend JavaScript
         run: node --check server.js
+      - name: Smoke-test live backend routes
+        run: |
+          node --input-type=module -e '
+          const base = "https://babu-nexa-ai-api.onrender.com";
+          const health = await fetch(base + "/health");
+          if (!health.ok) throw new Error("Backend health check failed: " + health.status);
+          const image = await fetch(base + "/api/image", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+          if (image.status !== 400) throw new Error("Image endpoint route check failed: " + image.status);
+          console.log("Backend health and image route checks passed.");
+          '
       - name: Build debug APK
         shell: bash
         run: |
