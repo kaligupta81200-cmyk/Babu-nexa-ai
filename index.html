@@ -77,9 +77,10 @@ footer{text-align:center;padding:25px;color:#999}
 <p>Aapka personal AI assistant. Aap kya karna chahte hain?</p>
 </div>
 
-<h3>🤖 Your 6 AI Agents</h3>
+<h3>🤖 BABU MASTER AI + 6 Specialist Agents</h3>
 
 <div class="agents">
+<div class="agent" onclick="selectAgent('BABU MASTER AI')">🧭 <b>BABU MASTER AI</b><small>Sabhi agents ka coordinator</small></div>
 <div class="agent" onclick="selectAgent('Personal Assistant')">
 🌟 <b>Personal Assistant</b>
 <small>Daily tasks aur help</small>
@@ -125,7 +126,8 @@ footer{text-align:center;padding:25px;color:#999}
 <footer>© 2026 BABU NEXA AI | Made with ❤️</footer>
 
 <script>
-let currentAgent="Personal Assistant";
+let currentAgent="BABU MASTER AI";
+const BABU_API="https://babu-nexa-ai-api.onrender.com/api/chat";
 let lastReply="Namaste! Main aapki madad ke liye hoon.";
 
 function selectAgent(name){
@@ -154,7 +156,7 @@ async function sendMessage(){
  addMessage("Soch raha hoon... ❤️",false);
  const pending=document.getElementById("messages").lastElementChild;
  try{
-  const response=await fetch("/api/chat",{
+  const response=await fetch(BABU_API,{
    method:"POST",
    headers:{"Content-Type":"application/json"},
    body:JSON.stringify({message:q,agent:currentAgent})
