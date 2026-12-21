@@ -145,7 +145,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (value.startsWith("https://") && value.endsWith("/api/chat")) { prefs.edit().putString("backend_url", value).apply(); toast("Server URL save ho gaya") } else toast("Valid HTTPS URL /api/chat ke saath daalein")
         }.setNegativeButton("Cancel", null).show()
     }
-    private fun say(s:String, user:Boolean=false) { val t=TextView(this).apply { text=(if(user) "Aap: " else "BABU: ")+s; textSize=16f; setTextColor(if(user) 0xFFBFDBFE.toInt() else -1); setPadding(16,12,16,12); background=GradientDrawable().apply { cornerRadius=18f; setColor(if(user) 0xFF1E3A5F.toInt() else 0xFF1F2937.toInt()) } }; log.addView(t); (log.parent as? ScrollView)?.post { (log.parent as ScrollView).fullScroll(ScrollView.FOCUS_DOWN) } }
+    private fun say(s:String, user:Boolean=false) { val t=TextView(this).apply { text=(if(user) "Aap: " else "BABU: ")+s; setTextIsSelectable(true); textSize=16f; setTextColor(if(user) 0xFFBFDBFE.toInt() else -1); setPadding(16,12,16,12); background=GradientDrawable().apply { cornerRadius=18f; setColor(if(user) 0xFF1E3A5F.toInt() else 0xFF1F2937.toInt()) } }; log.addView(t); (log.parent as? ScrollView)?.post { (log.parent as ScrollView).fullScroll(ScrollView.FOCUS_DOWN) } }
     private fun savedHistory(): JSONArray = try { JSONArray(prefs.getString("chat_history","[]")) } catch (_:Exception) { JSONArray() }
     private fun saveTurn(user:String, assistant:String) {
         val old=savedHistory(); val next=JSONArray()
