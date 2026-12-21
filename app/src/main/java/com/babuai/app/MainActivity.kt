@@ -42,7 +42,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
         val root = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(16,16,16,12); setBackgroundColor(0xFF111827.toInt()) }
         root.addView(TextView(this).apply { text="✦ BABU NEXA AI"; textSize=25f; setTextColor(-1); setPadding(4,12,4,12) })
-        root.addView(TextView(this).apply { text="Hindi AI saathi • Master AI + 6 specialist agents"; setTextColor(0xFFB9C5D8.toInt()); textSize=14f })
+        root.addView(TextView(this).apply { text="Hindi AI saathi • Master AI + specialist agents"; setTextColor(0xFFB9C5D8.toInt()); textSize=14f })
         root.addView(Button(this).apply { text="⚙ AI Server Settings"; setOnClickListener { serverSettings() } })
         val agentScroll=HorizontalScrollView(this)
         val agentRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
@@ -56,10 +56,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         actions.addView(Button(this).apply { text="Send"; setOnClickListener { val m=entry.text.toString().trim(); if(m.isNotEmpty()){entry.setText(""); ask(m)} } },LinearLayout.LayoutParams(0,-2,1f))
         handsFreeButton=Button(this).apply { text="▶ Hands-free ON"; setOnClickListener { toggleHandsFree() } }
         actions.addView(handsFreeButton,LinearLayout.LayoutParams(0,-2,2f))
+        root.addView(Button(this).apply { text="🧠 My Memory"; setOnClickListener { memorySettings() } })
         root.addView(actions); setContentView(root)
         say("Namaste! Main BABU MASTER AI hoon. Main aapke liye sahi specialist agent chun sakta hoon. Apna sawaal poochhiye.")
     }
     private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
+    private fun memorySettings() {
+        val field=EditText(this).apply {
+            hint="Jaise: mujhe Hindi mein jawab pasand hain"
+            setText(prefs.getString("user_memory","") ?: "")
+            minLines=3
+        }
+        AlertDialog.Builder(this).setTitle("BABU ki Memory")
+            .setMessage("Yahan apni pasand aur zaroori baatein save karein. Ye memory isi phone par rahegi.")
+            .setView(field)
+            .setPositiveButton("Save") { _,_ ->
+                val value=field.text.toString().trim().take(4000)
+                prefs.edit().putString("user_memory",value).apply()
+                toast("Memory phone par save ho gayi")
+            }
+            .setNeutralButton("Clear") { _,_ -> prefs.edit().remove("user_memory").apply(); toast("Memory clear ho gayi") }
+            .setNegativeButton("Cancel",null).show()
+    }
     private fun serverSettings() {
         val field = EditText(this).apply { setSingleLine(true); hint = "https://your-domain.com/api/chat"; setText(backend) }
         AlertDialog.Builder(this).setTitle("BABU AI Server").setMessage("Deployed backend ka HTTPS /api/chat URL daalein. API key app mein kabhi na daalein.").setView(field).setPositiveButton("Save") { _, _ ->
@@ -84,7 +102,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         thread {
             var c:HttpURLConnection?=null
             try {
-                val payload=JSONObject().put("message",message).put("agent",agent).put("history",savedHistory())
+                val payload=JSONObject().put("message",message).put("agent",agent).put("history",savedHistory()).put("memory",prefs.getString("user_memory","") ?: "")
                 c=(URL(backend).openConnection() as HttpURLConnection).apply { requestMethod="POST"; connectTimeout=15000; readTimeout=60000; doOutput=true; setRequestProperty("Content-Type","application/json") }
                 c.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
                 val code=c.responseCode; val body=(if(code in 200..299)c.inputStream else c.errorStream).bufferedReader().use{it.readText()}
