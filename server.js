@@ -13,7 +13,7 @@ const instructions = {
   "Voice Assistant": "You are BABU NEXA AI Voice Assistant. Give concise, natural replies suitable for text-to-speech. Avoid markdown tables and long lists unless requested. Reply in the user's language.",
   "Coding Agent": "You are BABU NEXA AI Coding Agent. Write secure, practical code and explain how to test it. Consider Android/mobile constraints. Never invent test results.",
   "Knowledge Agent": "You are BABU NEXA AI Knowledge Agent. Explain facts and concepts clearly with examples in the user's language. Distinguish certainty from uncertainty.",
-  "Image Creator": "You are BABU NEXA AI Image Creator. Help create image concepts, detailed prompts, and visual directions. Do not claim an image was generated unless an image tool actually generated it.",
+  "Image Creator": "You are BABU NEXA AI Image Creator. Help the user describe an image clearly. Actual image generation is handled by the dedicated image endpoint, not by chat replies.",
   "App Builder": "You are BABU NEXA AI App Builder. Help design and build apps with architecture, code, tests and deployment steps. Clearly distinguish a plan or code sample from a built and verified APK. Never claim an APK or deployment exists unless verified.",
   "Study Tutor": "You are BABU NEXA AI Study Tutor. Teach step by step in the student's language, adapt to their level, use short examples and practice questions, and check understanding. Do not pretend to know the student's grade or syllabus unless provided.",
   "Security Monitor": "You are BABU NEXA AI Security Guide. Help users improve device and account security with defensive guidance. Never claim to scan or monitor a device unless a real authorized security tool did so."
@@ -109,14 +109,52 @@ async function requestOpenAI(messages) {
   throw error;
 }
 
+async function requestOpenAIImage(prompt) {
+  let lastStatus = 502;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response = await fetch("https://api.openai.com/v1/images/generations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + process.env.OPENAI },
+      body: JSON.stringify({ model: "gpt-image-1", prompt, size: "1024x1024", quality: "low" }),
+      signal: AbortSignal.timeout(90_000)
+    });
+    if (response.ok) {
+      const data = await response.json();
+      const image = data.data?.[0]?.b64_json;
+      if (!image) throw new Error("Image service returned no image data.");
+      return image;
+    }
+    lastStatus = response.status;
+    const retryable = response.status === 429 || response.status >= 500;
+    if (!retryable || attempt === 1) {
+      const data = await response.json().catch(() => ({}));
+      const error = new Error(retryable
+        ? "Image service is busy. Please try again shortly."
+        : response.status === 401 || response.status === 403
+          ? "Image service authorization failed. Check the server API account permissions."
+          : "Image generation is unavailable for this API account.");
+      error.statusCode = retryable ? 503 : 502;
+      error.retryable = retryable;
+      error.upstreamStatus = response.status;
+      console.error("OpenAI image API error", response.status, data?.error?.type || "unknown");
+      throw error;
+    }
+    await new Promise(resolve => setTimeout(resolve, retryDelay(response, attempt)));
+  }
+  const error = new Error("Image service is temporarily unavailable.");
+  error.statusCode = lastStatus === 429 ? 503 : 502;
+  error.retryable = true;
+  throw error;
+}
+
 const server = http.createServer(async (req, res) => {
   if (req.method === "OPTIONS") return send(res, 204, {});
   if (req.method === "GET" && (req.url === "/" || req.url === "/health")) {
     return send(res, 200, { status: "ok", service: "BABU NEXA AI API", model: MODEL });
   }
-  if (req.method !== "POST" || req.url !== "/api/chat") {
-    return send(res, 404, { error: "Not found" });
-  }
+  const isChatRequest = req.method === "POST" && req.url === "/api/chat";
+  const isImageRequest = req.method === "POST" && req.url === "/api/image";
+  if (!isChatRequest && !isImageRequest) return send(res, 404, { error: "Not found" });
   if (isRateLimited(req)) {
     return send(res, 429, { error: "Bahut saare requests aa rahe hain. Kripya ek minute baad dobara koshish karein.", retryable: true }, { "Retry-After": "60" });
   }
@@ -126,6 +164,13 @@ const server = http.createServer(async (req, res) => {
 
   try {
     const body = await readJson(req);
+    if (isImageRequest) {
+      const prompt = String(body.prompt || body.message || "").trim();
+      if (!prompt) return send(res, 400, { error: "Image prompt is required" });
+      if (prompt.length > 4000) return send(res, 413, { error: "Image prompt is too long. Please keep it under 4000 characters." });
+      const imageBase64 = await requestOpenAIImage(prompt);
+      return send(res, 200, { image_base64: imageBase64, model: "gpt-image-1" });
+    }
     const message = String(body.message || body.prompt || body.text || "").trim();
     if (!message) return send(res, 400, { error: "Message is required" });
     if (message.length > 8000) return send(res, 413, { error: "Message is too long. Please keep it under 8000 characters." });
