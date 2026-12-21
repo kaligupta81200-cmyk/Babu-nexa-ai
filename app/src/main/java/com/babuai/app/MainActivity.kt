@@ -15,6 +15,8 @@ import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.widget.*
+import android.graphics.drawable.GradientDrawable
+import android.graphics.Color
 import android.app.AlertDialog
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -53,22 +55,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val root = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(16,16,16,12); setBackgroundColor(0xFF111827.toInt()) }
         root.addView(TextView(this).apply { text="✦ BABU NEXA AI"; textSize=25f; setTextColor(-1); setPadding(4,12,4,12) })
         root.addView(TextView(this).apply { text="Hindi AI saathi • Master AI + specialist agents"; setTextColor(0xFFB9C5D8.toInt()); textSize=14f })
-        root.addView(Button(this).apply { text="⚙ AI Server Settings"; setOnClickListener { serverSettings() } })
+        root.addView(Button(this).apply { text="⚙ AI Server Settings"; styleButton(this); setOnClickListener { serverSettings() } })
         val agentScroll=HorizontalScrollView(this)
         val agentRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
-        agents.forEach { name -> agentRow.addView(Button(this).apply { text=name; setOnClickListener { agent=name; toast("$name selected") } }) }
+        agents.forEach { name -> agentRow.addView(Button(this).apply { text=name; styleButton(this, name==agents[0]); setOnClickListener { agent=name; toast("$name selected") } }) }
         agentScroll.addView(agentRow); root.addView(agentScroll)
         val scroll=ScrollView(this); log=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(4,12,4,12) }
         scroll.addView(log); root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-        entry=EditText(this).apply { hint="Yahan likhein ya mic dabayein..."; setTextColor(-1); setHintTextColor(0xFF9CA3AF.toInt()) }; root.addView(entry)
+        entry=EditText(this).apply { hint="Yahan likhein ya mic dabayein..."; setTextColor(-1); setHintTextColor(0xFF9CA3AF.toInt()); setPadding(18,12,18,12); background=GradientDrawable().apply { cornerRadius=18f; setColor(0xFF1F2937.toInt()) } }; root.addView(entry)
         val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
-        actions.addView(Button(this).apply { text="🎙"; setOnClickListener { listen() } },LinearLayout.LayoutParams(0,-2,1f))
-        actions.addView(Button(this).apply { text="Send"; setOnClickListener { val m=entry.text.toString().trim(); if(m.isNotEmpty()){entry.setText(""); ask(m)} } },LinearLayout.LayoutParams(0,-2,1f))
-        handsFreeButton=Button(this).apply { text="▶ Hands-free ON"; setOnClickListener { toggleHandsFree() } }
+        actions.addView(Button(this).apply { text="🎙"; styleButton(this); setOnClickListener { listen() } },LinearLayout.LayoutParams(0,-2,1f))
+        actions.addView(Button(this).apply { text="Send"; styleButton(this,true); setOnClickListener { val m=entry.text.toString().trim(); if(m.isNotEmpty()){entry.setText(""); ask(m)} } },LinearLayout.LayoutParams(0,-2,1f))
+        handsFreeButton=Button(this).apply { text="▶ Hands-free ON"; styleButton(this,true); setOnClickListener { toggleHandsFree() } }
         actions.addView(handsFreeButton,LinearLayout.LayoutParams(0,-2,2f))
-        root.addView(Button(this).apply { text="🧠 My Memory"; setOnClickListener { memorySettings() } })
-        root.addView(Button(this).apply { text="🔔 Smart Reminder"; setOnClickListener { reminderDialog() } })
-        root.addView(Button(this).apply { text="🛡 Security Check"; setOnClickListener { securityCheck() } })
+        root.addView(Button(this).apply { text="🧠 My Memory"; styleButton(this); setOnClickListener { memorySettings() } })
+        root.addView(Button(this).apply { text="🔔 Smart Reminder"; styleButton(this); setOnClickListener { reminderDialog() } })
+        root.addView(Button(this).apply { text="🛡 Security Check"; styleButton(this); setOnClickListener { securityCheck() } })
         root.addView(actions); setContentView(root)
         say("Namaste! Main BABU MASTER AI hoon. Main aapke liye sahi specialist agent chun sakta hoon. Apna sawaal poochhiye.")
         if(prefs.getBoolean("hands_free_enabled",false) && checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) {
@@ -76,6 +78,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
     private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
+    private fun styleButton(button:Button, primary:Boolean=false) {
+        val shape=GradientDrawable().apply {
+            cornerRadius=22f
+            setColor(if(primary) 0xFF2563EB.toInt() else 0xFF253247.toInt())
+        }
+        button.background=shape
+        button.setTextColor(Color.WHITE)
+        button.isAllCaps=false
+        button.textSize=13f
+        button.elevation=4f
+        button.setPadding(14,10,14,10)
+    }
     private fun securityCheck() {
         val mic=if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) "Allowed" else "Not allowed"
         val notifications=if(android.os.Build.VERSION.SDK_INT<33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED) "Allowed" else "Not allowed"
@@ -132,7 +146,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (value.startsWith("https://") && value.endsWith("/api/chat")) { prefs.edit().putString("backend_url", value).apply(); toast("Server URL save ho gaya") } else toast("Valid HTTPS URL /api/chat ke saath daalein")
         }.setNegativeButton("Cancel", null).show()
     }
-    private fun say(s:String, user:Boolean=false) { val t=TextView(this).apply { text=(if(user) "Aap: " else "BABU: ")+s; textSize=16f; setTextColor(if(user) 0xFFBFDBFE.toInt() else -1); setPadding(12,10,12,10) }; log.addView(t); (log.parent as? ScrollView)?.post { (log.parent as ScrollView).fullScroll(ScrollView.FOCUS_DOWN) } }
+    private fun say(s:String, user:Boolean=false) { val t=TextView(this).apply { text=(if(user) "Aap: " else "BABU: ")+s; textSize=16f; setTextColor(if(user) 0xFFBFDBFE.toInt() else -1); setPadding(16,12,16,12); background=GradientDrawable().apply { cornerRadius=18f; setColor(if(user) 0xFF1E3A5F.toInt() else 0xFF1F2937.toInt()) } }; log.addView(t); (log.parent as? ScrollView)?.post { (log.parent as ScrollView).fullScroll(ScrollView.FOCUS_DOWN) } }
     private fun savedHistory(): JSONArray = try { JSONArray(prefs.getString("chat_history","[]")) } catch (_:Exception) { JSONArray() }
     private fun saveTurn(user:String, assistant:String) {
         val old=savedHistory(); val next=JSONArray()
