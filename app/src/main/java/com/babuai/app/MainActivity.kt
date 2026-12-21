@@ -8,7 +8,6 @@ import android.os.Handler
 import android.os.Looper
 import android.Manifest
 import android.content.pm.PackageManager
-import android.speech.RecognitionListener
 import android.speech.SpeechRecognizer
 import android.content.Intent
 import android.speech.RecognizerIntent
@@ -39,7 +38,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var log: LinearLayout
     private lateinit var entry: EditText
     private var tts: TextToSpeech? = null
-    private var speech: SpeechRecognizer? = null
     private var handsFree = false
     private var waitingForCommand = false
     private var processingRequest = false
@@ -176,7 +174,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val answer=result.optString("reply","Jawab nahi mila.")
                 saveTurn(message,answer)
                 runOnUiThread { say(answer); speakAndResume(answer, "babu") }
-            } catch(e:Exception) { runOnUiThread { say("AI connection error: "+(e.message ?: "Internet ya backend check karein.")); processingRequest=false; if(handsFree) handler.postDelayed({ startListeningCycle() },1200) } }
+            } catch(e:Exception) { runOnUiThread { say("AI connection error: "+(e.message ?: "Internet ya backend check karein.")); processingRequest=false } }
             finally { c?.disconnect() }
         }
     }
@@ -213,7 +211,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 runOnUiThread {
                     say("Image nahi ban saki: "+(e.message ?: "Image service check karein."))
                     processingRequest=false
-                    if(handsFree) handler.postDelayed({ startListeningCycle() },1000)
                 }
             } finally { c?.disconnect() }
         }
@@ -268,9 +265,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         processingRequest = true
         tts?.setOnUtteranceProgressListener(object: UtteranceProgressListener() {
             override fun onStart(id:String?) {}
-            override fun onDone(id:String?) { runOnUiThread { processingRequest=false; if(handsFree) handler.postDelayed({ startListeningCycle() },500) } }
+            override fun onDone(id:String?) { runOnUiThread { processingRequest=false;  } }
             @Deprecated("legacy callback")
-            override fun onError(id:String?) { runOnUiThread { processingRequest=false; if(handsFree) handler.postDelayed({ startListeningCycle() },800) } }
+            override fun onError(id:String?) { runOnUiThread { processingRequest=false;  } }
         })
         val result=tts?.speak(text,TextToSpeech.QUEUE_FLUSH,null,utteranceId)
         if(result==TextToSpeech.ERROR) { processingRequest=false; if(handsFree) handler.postDelayed({ startListeningCycle() },800) }
