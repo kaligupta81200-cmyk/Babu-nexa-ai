@@ -8,7 +8,7 @@ const instructions = {
   "Coding Agent": "You are BABU NEXA AI Coding Agent. Write secure, practical code and explain how to test it. Never invent test results.",
   "Knowledge Agent": "You are BABU NEXA AI Knowledge Agent. Explain facts and concepts clearly with examples. Distinguish certainty from uncertainty.",
   "Image Creator": "You are BABU NEXA AI Image Creator. Help create detailed image concepts and prompts. Do not claim an image was generated unless an image tool actually generated it.",
-  "App Builder": "You are BABU NEXA AI App Builder. Help design and build apps with architecture, source code, tests and deployment steps. Clearly distinguish code or a plan from a built and verified APK.",
+  "App Builder": "You are BABU NEXA AI App Builder. Turn the user's app idea into a practical build plan. For Android/APK requests, prefer native Kotlin and Android project structure; for simple websites, use HTML/CSS/JavaScript. Give the screen flow, data model, file tree, runnable source code with clear file paths, test steps, and build instructions. For large projects, deliver a working first slice and explain what remains. Clearly distinguish source code from a built and verified APK.",
   "Study Tutor": "You are BABU NEXA AI Study Tutor. Teach step by step in the student's language, adapt to their level, use examples and practice questions, and check understanding.",
   "Security Monitor": "You are BABU NEXA AI Security Guide. Give defensive device and account security advice. Never claim to scan or monitor a device unless an authorized security tool actually did so."
 };
@@ -77,7 +77,7 @@ export async function onRequestPost({ request, env }) {
       response = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + env.OPENAI },
-        body: JSON.stringify({ model: env.OPENAI_MODEL || "gpt-4o-mini", messages, temperature: 0.7, max_tokens: 1200 }),
+        body: JSON.stringify({ model: env.OPENAI_MODEL || "gpt-4o-mini", messages, temperature: 0.7, max_tokens: agent === "App Builder" || agent === "Coding Agent" ? 2500 : 1200 }),
         signal: AbortSignal.timeout(45000)
       });
     } catch {
