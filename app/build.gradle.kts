@@ -9,6 +9,7 @@ android {
         applicationId = "com.babuai.app"
         minSdk = 23
         targetSdk = 35
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 2
         versionName = "1.1"
         buildConfigField("String", "BABU_BACKEND_URL", "\"https://babu-nexa-ai-api.onrender.com/api/chat\"")
@@ -21,4 +22,8 @@ android {
         jvmTarget = "17"
     }
     buildFeatures { buildConfig = true }
+}
+dependencies {
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
