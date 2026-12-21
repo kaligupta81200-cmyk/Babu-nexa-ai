@@ -32,7 +32,10 @@ jobs:
           if (!health.ok) throw new Error("Backend health check failed: " + health.status);
           const image = await fetch(base + "/api/image", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
           if (image.status !== 400) throw new Error("Image endpoint route check failed: " + image.status);
-          console.log("Backend health and image route checks passed.");
+          const live = await fetch(base + "/api/live-token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ agent: "Voice Assistant" }) });
+          const liveBody = await live.json().catch(() => ({}));
+          if (!live.ok || typeof liveBody.token !== "string" || !liveBody.token.startsWith("auth_tokens/")) throw new Error("Gemini Live token check failed: HTTP " + live.status + " " + (liveBody.error || "invalid token response"));
+          console.log("Backend health, image route, and Gemini Live ephemeral token checks passed.");
           '
       # Compile the latest Android Live Voice implementation on every main-branch update.\n      - name: Build debug APK
         shell: bash
