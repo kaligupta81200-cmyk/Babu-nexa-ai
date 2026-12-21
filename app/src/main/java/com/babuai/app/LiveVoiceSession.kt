@@ -37,7 +37,7 @@ class LiveVoiceSession(private val token: String, private val listener: Listener
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 // The token locks all setup options server-side. Send only the required model handshake.
-                webSocket.send(JSONObject().put("setup", JSONObject().put("model", "models/gemini-live-2.5-flash-native-audio")).toString())
+                webSocket.send(JSONObject().put("setup", JSONObject().put("model", "models/gemini-2.5-flash-native-audio-latest")).toString())
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
