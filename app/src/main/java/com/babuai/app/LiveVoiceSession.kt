@@ -110,7 +110,7 @@ class LiveVoiceSession(private val token: String, private val listener: Listener
                 if (running) listener.onError("Mic stream failed: ${e.message}")
             } finally {
                 try { recorder?.stop() } catch (_: Exception) {}
-                recorder?.release()
+                try { recorder?.release() } catch (_: Exception) {}
                 recorder = null
                 try { echoCanceler?.release() } catch (_: Exception) {}
                 try { noiseSuppressor?.release() } catch (_: Exception) {}
