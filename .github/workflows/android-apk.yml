@@ -24,6 +24,8 @@ jobs:
         run: |
           node --check server.js
           node --check functions/api/chat.js
+      - name: Install WebSocket smoke-test dependency
+        run: npm install --no-save ws@8
       - name: Smoke-test live backend routes
         run: |
           node --input-type=module -e '
@@ -35,19 +37,20 @@ jobs:
           const live = await fetch(base + "/api/live-token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ agent: "Voice Assistant" }) });
           const liveBody = await live.json().catch(() => ({}));
           if (!live.ok || typeof liveBody.token !== "string" || !liveBody.token.startsWith("auth_tokens/")) throw new Error("Gemini Live token check failed: HTTP " + live.status + " " + (liveBody.error || "invalid token response"));
-          const ws = new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=" + encodeURIComponent(liveBody.token));
+          const { default: WebSocket } = await import("ws");
+          const ws = new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained", { headers: { Authorization: "Token " + liveBody.token } });
           await new Promise((resolve, reject) => {
             let settled = false;
             const finish = (fn, value) => { if (settled) return; settled = true; clearTimeout(timer); try { ws.close(); } catch {} fn(value); };
             const timer = setTimeout(() => finish(reject, new Error("Gemini Live setup timed out")), 20000);
-            ws.addEventListener("open", () => ws.send(JSON.stringify({ setup: { model: "models/gemini-live-2.5-flash-native-audio" } })));
-            ws.addEventListener("message", event => {
-              const message = JSON.parse(event.data);
+            ws.on("open", () => ws.send(JSON.stringify({ setup: { model: "models/gemini-live-2.5-flash-native-audio" } })));
+            ws.on("message", data => {
+              const message = JSON.parse(data.toString());
               if (message.setupComplete) finish(resolve);
               if (message.error) finish(reject, new Error(message.error.message || "Gemini Live setup failed"));
             });
-            ws.addEventListener("error", () => finish(reject, new Error("Gemini Live WebSocket handshake failed")));
-            ws.addEventListener("close", event => { if (!settled) finish(reject, new Error("Gemini Live closed before setupComplete: " + event.code)); });
+            ws.on("error", error => finish(reject, new Error("Gemini Live WebSocket handshake failed: " + error.message)));
+            ws.on("close", (code, reason) => { if (!settled) finish(reject, new Error("Gemini Live closed before setupComplete: " + code + " " + reason.toString())); });
           });
           console.log("Backend health, image route, Gemini Live token, and Live WebSocket setup checks passed.");
           '
