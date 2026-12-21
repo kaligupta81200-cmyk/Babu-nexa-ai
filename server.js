@@ -140,7 +140,8 @@ const server = http.createServer(async (req, res) => {
   }
   const isChatRequest = req.method === "POST" && req.url === "/api/chat";
   const isImageRequest = req.method === "POST" && req.url === "/api/image";
-  if (!isChatRequest && !isImageRequest) return send(res, 404, { error: "Not found" });
+  const isLiveTokenRequest = req.method === "POST" && req.url === "/api/live-token";
+  if (!isChatRequest && !isImageRequest && !isLiveTokenRequest) return send(res, 404, { error: "Not found" });
   if (isRateLimited(req)) {
     return send(res, 429, { error: "Bahut saare requests aa rahe hain. Kripya ek minute baad dobara koshish karein.", retryable: true }, { "Retry-After": "60" });
   }
@@ -150,6 +151,32 @@ const server = http.createServer(async (req, res) => {
 
   try {
     const body = await readJson(req);
+    if (isLiveTokenRequest) {
+      const setup = {
+        model: "models/gemini-live-2.5-flash-native-audio",
+        generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Aoede" } } } },
+        systemInstruction: { parts: [{ text: "You are BABU NEXA AI, a warm, natural female Hindi voice assistant. Speak conversational Hindi or Hinglish matching the user. Keep replies clear and natural. Do not claim actions unless actually performed." }] },
+        inputAudioTranscription: {},
+        outputAudioTranscription: {},
+        realtimeInputConfig: { automaticActivityDetection: { disabled: false }, activityHandling: "START_OF_ACTIVITY_INTERRUPTS" }
+      };
+      const tokenResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/auth_tokens", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
+        body: JSON.stringify({ uses: 1, expireTime: new Date(Date.now() + 30 * 60 * 1000).toISOString(), newSessionExpireTime: new Date(Date.now() + 60 * 60 * 1000).toISOString(), bidiGenerateContentSetup: setup }),
+        signal: AbortSignal.timeout(20000)
+      });
+      const tokenData = await tokenResponse.json().catch(() => ({}));
+      if (!tokenResponse.ok) {
+        const error = new Error(tokenData?.error?.message || "Live voice token could not be created. Check Gemini Live API access and quota.");
+        error.statusCode = tokenResponse.status === 429 ? 503 : 502;
+        error.retryable = tokenResponse.status === 429 || tokenResponse.status >= 500;
+        throw error;
+      }
+      const token = tokenData.name || tokenData.token || tokenData.authToken;
+      if (!token) throw new Error("Gemini Live API returned no ephemeral token.");
+      return send(res, 200, { token, model: "gemini-live-2.5-flash-native-audio", expires_at: tokenData.expireTime || null });
+    }
     if (isImageRequest) {
       const prompt = String(body.prompt || body.message || "").trim();
       if (!prompt) return send(res, 400, { error: "Image prompt is required" });
