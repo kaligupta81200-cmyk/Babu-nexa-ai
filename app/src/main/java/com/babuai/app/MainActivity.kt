@@ -2,6 +2,8 @@ package com.babuai.app
 
 import android.app.Activity
 import android.os.Bundle
+import android.graphics.BitmapFactory
+import android.util.Base64
 import android.os.Handler
 import android.os.Looper
 import android.Manifest
@@ -140,6 +142,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         processingRequest = true
         say(message,true)
         if(backend.isBlank() || !backend.startsWith("https://")) { say("AI server abhi configure nahi hai. Server Settings mein deployed backend URL save karna hoga."); processingRequest=false; return }
+        if(agent=="Image Creator") { createImage(message); return }
         say("$agent soch raha hai…")
         thread {
             var c:HttpURLConnection?=null
@@ -158,6 +161,44 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 runOnUiThread { say(answer); speakAndResume(answer, "babu") }
             } catch(e:Exception) { runOnUiThread { say("AI connection error: "+(e.message ?: "Internet ya backend check karein.")); processingRequest=false; if(handsFree) handler.postDelayed({ startListeningCycle() },1200) } }
             finally { c?.disconnect() }
+        }
+    }
+    private fun createImage(prompt:String) {
+        say("Aapki image bana raha hoon…")
+        thread {
+            var c:HttpURLConnection?=null
+            try {
+                val imageUrl=backend.removeSuffix("/api/chat")+"/api/image"
+                c=(URL(imageUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod="POST"; connectTimeout=20000; readTimeout=120000; doOutput=true
+                    setRequestProperty("Content-Type","application/json")
+                }
+                val payload=JSONObject().put("prompt",prompt)
+                c.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                val code=c.responseCode
+                val body=(if(code in 200..299)c.inputStream else c.errorStream).bufferedReader().use{it.readText()}
+                val result=JSONObject(body)
+                if(code !in 200..299) error(result.optString("error","Image generation failed."))
+                val encoded=result.optString("image_base64")
+                if(encoded.isBlank()) error("Image service returned no image.")
+                val bytes=Base64.decode(encoded,Base64.DEFAULT)
+                val bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.size) ?: error("Generated image could not be opened.")
+                runOnUiThread {
+                    val preview=ImageView(this).apply {
+                        setImageBitmap(bitmap); adjustViewBounds=true; scaleType=ImageView.ScaleType.FIT_CENTER
+                        setBackgroundColor(0xFF1F2937.toInt()); contentDescription="BABU generated image"
+                    }
+                    log.addView(preview,LinearLayout.LayoutParams(-1,480))
+                    say("Image taiyar hai.")
+                    speakAndResume("Aapki image taiyar hai.", "image")
+                }
+            } catch(e:Exception) {
+                runOnUiThread {
+                    say("Image nahi ban saki: "+(e.message ?: "Image service check karein."))
+                    processingRequest=false
+                    if(handsFree) handler.postDelayed({ startListeningCycle() },1000)
+                }
+            } finally { c?.disconnect() }
         }
     }
     private fun toggleHandsFree() {
