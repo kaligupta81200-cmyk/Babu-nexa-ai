@@ -233,7 +233,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val serviceIntent=Intent(this,WakeWordService::class.java)
         try {
             if(android.os.Build.VERSION.SDK_INT>=26) startForegroundService(serviceIntent) else startService(serviceIntent)
-            say("Background hands-free chalu hai. Hey Babu bolkar bulaiye. Notification se kabhi bhi band kar sakte hain; battery zyada lag sakti hai.")
+            say("Background hands-free chalu hai. Hey Babu bolkar bulaiye. Android speech service audio process kar sakti hai. Notification se band karein; battery zyada lag sakti hai.")
         } catch(e:Exception) {
             handsFree=false
             prefs.edit().putBoolean("hands_free_enabled",false).apply()
