@@ -94,7 +94,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val notifications=if(android.os.Build.VERSION.SDK_INT<33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED) "Allowed" else "Not allowed"
         val https=if(backend.startsWith("https://")) "Secure HTTPS" else "Check server URL"
         val memory=if((prefs.getString("user_memory","") ?: "").isBlank()) "No personal notes saved" else "Saved locally on this phone"
-        val report="Microphone permission: $mic\\nNotifications: $notifications\\nBackend connection: $https\\nPersonal memory: $memory\\n\\nThis is a basic app privacy check, not a full device malware scan."
+        val report="Microphone permission: $mic\nNotifications: $notifications\nBackend connection: $https\nPersonal memory: $memory\n\nThis is a basic app privacy check, not a full device malware scan."
         AlertDialog.Builder(this).setTitle("BABU Security Check").setMessage(report).setPositiveButton("OK",null).show()
     }
     private fun reminderDialog() {
