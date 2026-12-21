@@ -36,8 +36,8 @@ class LiveVoiceSession(private val token: String, private val listener: Listener
         val request = Request.Builder().url(url).build()
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                // The ephemeral token already locks the full setup on the server.
-                // BidiGenerateContentConstrained sends setupComplete without a client setup frame.
+                // The token locks all setup options server-side. Send only the required model handshake.
+                webSocket.send(JSONObject().put("setup", JSONObject().put("model", "models/gemini-live-2.5-flash-native-audio")).toString())
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
