@@ -66,10 +66,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         actions.addView(handsFreeButton,LinearLayout.LayoutParams(0,-2,2f))
         root.addView(Button(this).apply { text="🧠 My Memory"; setOnClickListener { memorySettings() } })
         root.addView(Button(this).apply { text="🔔 Smart Reminder"; setOnClickListener { reminderDialog() } })
+        root.addView(Button(this).apply { text="🛡 Security Check"; setOnClickListener { securityCheck() } })
         root.addView(actions); setContentView(root)
         say("Namaste! Main BABU MASTER AI hoon. Main aapke liye sahi specialist agent chun sakta hoon. Apna sawaal poochhiye.")
     }
     private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
+    private fun securityCheck() {
+        val mic=if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) "Allowed" else "Not allowed"
+        val notifications=if(android.os.Build.VERSION.SDK_INT<33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED) "Allowed" else "Not allowed"
+        val https=if(backend.startsWith("https://")) "Secure HTTPS" else "Check server URL"
+        val memory=if((prefs.getString("user_memory","") ?: "").isBlank()) "No personal notes saved" else "Saved locally on this phone"
+        val report="Microphone permission: $mic\\nNotifications: $notifications\\nBackend connection: $https\\nPersonal memory: $memory\\n\\nThis is a basic app privacy check, not a full device malware scan."
+        AlertDialog.Builder(this).setTitle("BABU Security Check").setMessage(report).setPositiveButton("OK",null).show()
+    }
     private fun reminderDialog() {
         val message=EditText(this).apply { hint="Reminder kis baat ka hai?" }
         val minutes=EditText(this).apply { hint="Kitne minute baad?"; inputType=android.text.InputType.TYPE_CLASS_NUMBER }
