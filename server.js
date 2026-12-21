@@ -160,7 +160,7 @@ const server = http.createServer(async (req, res) => {
         outputAudioTranscription: {},
         realtimeInputConfig: { automaticActivityDetection: { disabled: false }, activityHandling: "START_OF_ACTIVITY_INTERRUPTS" }
       };
-      const tokenResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/auth_tokens", {
+      const tokenResponse = await fetch("https://generativelanguage.googleapis.com/v1alpha/auth_tokens", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
         body: JSON.stringify({ uses: 1, expireTime: new Date(Date.now() + 30 * 60 * 1000).toISOString(), newSessionExpireTime: new Date(Date.now() + 60 * 60 * 1000).toISOString(), bidiGenerateContentSetup: setup }),
