@@ -6,6 +6,7 @@ import android.content.Intent
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.widget.*
+import android.app.AlertDialog
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -18,13 +19,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var log: LinearLayout
     private lateinit var entry: EditText
     private var tts: TextToSpeech? = null
-    private val backend get() = BuildConfig.BABU_BACKEND_URL
+    private val prefs by lazy { getSharedPreferences("babu_settings", MODE_PRIVATE) }
+    private val backend get() = prefs.getString("backend_url", BuildConfig.BABU_BACKEND_URL)?.trim().orEmpty()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
         val root = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(16,16,16,12); setBackgroundColor(0xFF111827.toInt()) }
         root.addView(TextView(this).apply { text="✦ BABU NEXA AI"; textSize=25f; setTextColor(-1); setPadding(4,12,4,12) })
         root.addView(TextView(this).apply { text="Aapka Hindi AI saathi • 6 intelligent agents"; setTextColor(0xFFB9C5D8.toInt()); textSize=14f })
+        root.addView(Button(this).apply { text="⚙ AI Server Settings"; setOnClickListener { serverSettings() } })
         val agentScroll=HorizontalScrollView(this)
         val agentRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
         agents.forEach { name -> agentRow.addView(Button(this).apply { text=name; setOnClickListener { agent=name; toast("$name selected") } }) }
@@ -39,6 +42,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         say("Namaste! Main BABU NEXA AI hoon. Apna sawaal poochhiye.")
     }
     private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
+    private fun serverSettings() {
+        val field = EditText(this).apply { setSingleLine(true); hint = "https://your-domain.com/api/chat"; setText(backend) }
+        AlertDialog.Builder(this).setTitle("BABU AI Server").setMessage("Apne deployed backend ka HTTPS /api/chat URL daalein. API key app mein kabhi na daalein.").setView(field).setPositiveButton("Save") { _, _ ->
+            val value = field.text.toString().trim().trimEnd('/')
+            if (value.startsWith("https://") && value.endsWith("/api/chat")) { prefs.edit().putString("backend_url", value).apply(); toast("Server URL save ho gaya") } else toast("Valid HTTPS URL /api/chat ke saath daalein")
+        }.setNegativeButton("Cancel", null).show()
+    }
     private fun say(s:String, user:Boolean=false) { val t=TextView(this).apply { text=(if(user) "Aap: " else "BABU: ")+s; textSize=16f; setTextColor(if(user) 0xFFBFDBFE.toInt() else -1); setPadding(12,10,12,10) }; log.addView(t); (log.parent as? ScrollView)?.post { (log.parent as ScrollView).fullScroll(ScrollView.FOCUS_DOWN) } }
     private fun ask(message:String) {
         say(message,true)
@@ -51,7 +61,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 c.outputStream.use { it.write(JSONObject().put("message",message).put("agent",agent).toString().toByteArray()) }
                 val code=c.responseCode; val body=(if(code in 200..299)c.inputStream else c.errorStream).bufferedReader().use{it.readText()}
                 if(code !in 200..299) error("HTTP $code")
-                val answer=JSONObject(body).optString("reply","Jawab nahi mila.")
+                val payload=JSONObject(body)
+                if (!payload.has("reply")) error(payload.optString("error", "AI service se jawab nahi mila."))
+                val answer=payload.optString("reply","Jawab nahi mila.")
                 runOnUiThread { say(answer); tts?.speak(answer,TextToSpeech.QUEUE_FLUSH,null,"babu") }
             } catch(e:Exception) { runOnUiThread { say("Server se connect nahi hua. Backend setup aur internet check karein.") } }
             finally { c?.disconnect() }
