@@ -87,7 +87,7 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
             .setContentText("Hey Babu boliye • Stop karne ke liye notification ka button dabayein")
             .setContentIntent(openPending)
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "Stop", stopPending).build())
+            .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_pause), "Stop", stopPending).build())
             .build()
     }
 
