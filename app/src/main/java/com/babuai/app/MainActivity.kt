@@ -1,0 +1,65 @@
+package com.babuai.app
+
+import android.app.Activity
+import android.os.Bundle
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import android.widget.*
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Locale
+import kotlin.concurrent.thread
+
+class MainActivity : Activity(), TextToSpeech.OnInitListener {
+    private val agents = listOf("Personal Assistant","Voice Assistant","Coding Agent","Knowledge Agent","Image Creator","App Builder")
+    private var agent = agents[0]
+    private lateinit var log: LinearLayout
+    private lateinit var entry: EditText
+    private var tts: TextToSpeech? = null
+    private val backend get() = BuildConfig.BABU_BACKEND_URL
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        tts = TextToSpeech(this, this)
+        val root = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(16,16,16,12); setBackgroundColor(0xFF111827.toInt()) }
+        root.addView(TextView(this).apply { text="✦ BABU NEXA AI"; textSize=25f; setTextColor(-1); setPadding(4,12,4,12) })
+        root.addView(TextView(this).apply { text="Aapka Hindi AI saathi • 6 intelligent agents"; setTextColor(0xFFB9C5D8.toInt()); textSize=14f })
+        val agentScroll=HorizontalScrollView(this)
+        val agentRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
+        agents.forEach { name -> agentRow.addView(Button(this).apply { text=name; setOnClickListener { agent=name; toast("$name selected") } }) }
+        agentScroll.addView(agentRow); root.addView(agentScroll)
+        val scroll=ScrollView(this); log=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(4,12,4,12) }
+        scroll.addView(log); root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        entry=EditText(this).apply { hint="Yahan likhein ya mic dabayein..."; setTextColor(-1); setHintTextColor(0xFF9CA3AF.toInt()) }; root.addView(entry)
+        val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
+        actions.addView(Button(this).apply { text="🎙"; setOnClickListener { listen() } },LinearLayout.LayoutParams(0,-2,1f))
+        actions.addView(Button(this).apply { text="Send"; setOnClickListener { val m=entry.text.toString().trim(); if(m.isNotEmpty()){entry.setText(""); ask(m)} } },LinearLayout.LayoutParams(0,-2,2f))
+        root.addView(actions); setContentView(root)
+        say("Namaste! Main BABU NEXA AI hoon. Apna sawaal poochhiye.")
+    }
+    private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
+    private fun say(s:String, user:Boolean=false) { val t=TextView(this).apply { text=(if(user) "Aap: " else "BABU: ")+s; textSize=16f; setTextColor(if(user) 0xFFBFDBFE.toInt() else -1); setPadding(12,10,12,10) }; log.addView(t); (log.parent as? ScrollView)?.post { (log.parent as ScrollView).fullScroll(ScrollView.FOCUS_DOWN) } }
+    private fun ask(message:String) {
+        say(message,true)
+        if(backend.isBlank() || !backend.startsWith("https://")) { say("AI server abhi configure nahi hai. Backend deploy hone ke baad live AI jawab milenge."); return }
+        say("$agent soch raha hai…")
+        thread {
+            var c:HttpURLConnection?=null
+            try {
+                c=(URL(backend).openConnection() as HttpURLConnection).apply { requestMethod="POST"; connectTimeout=15000; readTimeout=60000; doOutput=true; setRequestProperty("Content-Type","application/json") }
+                c.outputStream.use { it.write(JSONObject().put("message",message).put("agent",agent).toString().toByteArray()) }
+                val code=c.responseCode; val body=(if(code in 200..299)c.inputStream else c.errorStream).bufferedReader().use{it.readText()}
+                if(code !in 200..299) error("HTTP $code")
+                val answer=JSONObject(body).optString("reply","Jawab nahi mila.")
+                runOnUiThread { say(answer); tts?.speak(answer,TextToSpeech.QUEUE_FLUSH,null,"babu") }
+            } catch(e:Exception) { runOnUiThread { say("Server se connect nahi hua. Backend setup aur internet check karein.") } }
+            finally { c?.disconnect() }
+        }
+    }
+    private fun listen() { try { startActivityForResult(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); putExtra(RecognizerIntent.EXTRA_LANGUAGE,"hi-IN") },41) } catch(e:Exception){toast("Voice input available nahi hai")} }
+    @Deprecated("legacy callback")
+    override fun onActivityResult(r:Int, code:Int, data:Intent?) { super.onActivityResult(r,code,data); if(r==41 && code==RESULT_OK) data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let{ask(it)} }
+    override fun onInit(status:Int) { if(status==TextToSpeech.SUCCESS) tts?.setLanguage(Locale("hi","IN")) }
+    override fun onDestroy(){tts?.shutdown();super.onDestroy()}
+}
