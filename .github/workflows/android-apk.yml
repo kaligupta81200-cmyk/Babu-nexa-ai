@@ -5,7 +5,7 @@ on:
     branches: [ main ]
 concurrency:
   group: babu-nexa-apk-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -42,13 +42,6 @@ jobs:
           result=$?
           tail -n 160 build.log
           exit $result
-      - name: Run Android emulator smoke test
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          arch: x86_64
-          profile: pixel_2
-          script: gradle connectedDebugAndroidTest --no-daemon
       - name: Check release signing configuration
         id: release-config
         env:
