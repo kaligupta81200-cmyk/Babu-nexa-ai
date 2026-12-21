@@ -26,7 +26,7 @@ jobs:
           node --check functions/api/chat.js
       - name: Install WebSocket smoke-test dependency
         run: npm install --no-save ws@8
-      - name: Smoke-test live backend routes
+      # End-to-end check runs against the latest Render deployment.
         run: |
           node --input-type=module -e '
           const base = "https://babu-nexa-ai-api.onrender.com";
