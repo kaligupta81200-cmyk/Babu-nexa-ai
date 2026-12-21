@@ -227,6 +227,7 @@ This is a basic app privacy check, not a full device malware scan."
         }
     }
     private fun toggleLiveVoice() {
+        if (handsFree) stopHandsFree()
         if (liveVoice != null) { liveVoice?.stop(); liveVoice = null; liveVoiceButton.text = "▶ Live Voice (Beta)"; toast("Live voice band ho gaya"); return }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 46); return
@@ -269,6 +270,7 @@ This is a basic app privacy check, not a full device malware scan."
         }
     }
     private fun toggleHandsFree() {
+        if (liveVoice != null) { liveVoice?.stop(); liveVoice = null; liveVoiceButton.text = "▶ Live Voice (Beta)" }
         handsFree=prefs.getBoolean("hands_free_enabled",handsFree)
         if (handsFree) { stopHandsFree(); return }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 43); return }
