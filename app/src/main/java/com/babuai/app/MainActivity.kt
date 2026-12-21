@@ -181,7 +181,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
     private fun createImage(prompt:String) {
-        say("Image banane par OpenAI API usage charges lag sakte hain. Image bana raha hoon…")
+        say("Gemini se image bana raha hoon…")
         thread {
             var c:HttpURLConnection?=null
             try {
@@ -287,7 +287,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             tts?.speak("Namaste! Main BABU hoon. Main aapse Hindi mein baat karungi.", TextToSpeech.QUEUE_FLUSH, null, "babu-voice-test")
         }.setNegativeButton("Cancel", null).show()
     }
-    override fun onInit(status:Int) { if(status==TextToSpeech.SUCCESS) { tts?.setLanguage(Locale("hi","IN")); tts?.setPitch(prefs.getFloat("tts_pitch",1.12f)); tts?.setSpeechRate(prefs.getFloat("tts_rate",0.95f)) } }
+    override fun onInit(status:Int) {
+        if(status==TextToSpeech.SUCCESS) {
+            val languageResult = tts?.setLanguage(Locale("hi","IN")) ?: TextToSpeech.LANG_NOT_SUPPORTED
+            ttsReady = languageResult != TextToSpeech.LANG_MISSING_DATA && languageResult != TextToSpeech.LANG_NOT_SUPPORTED
+            tts?.setPitch(prefs.getFloat("tts_pitch",1.12f))
+            tts?.setSpeechRate(prefs.getFloat("tts_rate",0.95f))
+            if(!ttsReady) handler.post { toast("Hindi voice installed nahi hai. Google Speech Services mein Hindi voice download karein.") }
+        } else {
+            ttsReady = false
+            handler.post { toast("Phone ka Text-to-Speech engine start nahi hua.") }
+        }
+    }
     override fun onPause() { appPaused=true; super.onPause() }
     override fun onResume() { super.onResume(); appPaused=false; if(::handsFreeButton.isInitialized) { handsFree=prefs.getBoolean("hands_free_enabled",false); handsFreeButton.text=if(handsFree) "■ Hands-free OFF" else "▶ Hands-free ON" } }
     override fun onDestroy(){ handler.removeCallbacksAndMessages(null); tts?.shutdown(); super.onDestroy() }
