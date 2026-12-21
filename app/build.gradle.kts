@@ -11,7 +11,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
-        buildConfigField("String", "BABU_BACKEND_URL", "\" \"")
+        buildConfigField("String", "BABU_BACKEND_URL", "\"https://babu-nexa-ai-api.onrender.com/api/chat\"")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
