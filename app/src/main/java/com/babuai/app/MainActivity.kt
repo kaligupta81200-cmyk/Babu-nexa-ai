@@ -8,25 +8,27 @@ import android.speech.tts.TextToSpeech
 import android.widget.*
 import android.app.AlertDialog
 import org.json.JSONObject
+import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 import kotlin.concurrent.thread
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
-    private val agents = listOf("Personal Assistant","Voice Assistant","Coding Agent","Knowledge Agent","Image Creator","App Builder")
+    private val agents = listOf("BABU MASTER AI","Personal Assistant","Voice Assistant","Coding Agent","Knowledge Agent","Image Creator","App Builder")
     private var agent = agents[0]
     private lateinit var log: LinearLayout
     private lateinit var entry: EditText
     private var tts: TextToSpeech? = null
     private val prefs by lazy { getSharedPreferences("babu_settings", MODE_PRIVATE) }
     private val backend get() = prefs.getString("backend_url", BuildConfig.BABU_BACKEND_URL)?.trim().orEmpty()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
         val root = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(16,16,16,12); setBackgroundColor(0xFF111827.toInt()) }
         root.addView(TextView(this).apply { text="✦ BABU NEXA AI"; textSize=25f; setTextColor(-1); setPadding(4,12,4,12) })
-        root.addView(TextView(this).apply { text="Aapka Hindi AI saathi • 6 intelligent agents"; setTextColor(0xFFB9C5D8.toInt()); textSize=14f })
+        root.addView(TextView(this).apply { text="Hindi AI saathi • Master AI + 6 specialist agents"; setTextColor(0xFFB9C5D8.toInt()); textSize=14f })
         root.addView(Button(this).apply { text="⚙ AI Server Settings"; setOnClickListener { serverSettings() } })
         val agentScroll=HorizontalScrollView(this)
         val agentRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
@@ -39,33 +41,43 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         actions.addView(Button(this).apply { text="🎙"; setOnClickListener { listen() } },LinearLayout.LayoutParams(0,-2,1f))
         actions.addView(Button(this).apply { text="Send"; setOnClickListener { val m=entry.text.toString().trim(); if(m.isNotEmpty()){entry.setText(""); ask(m)} } },LinearLayout.LayoutParams(0,-2,2f))
         root.addView(actions); setContentView(root)
-        say("Namaste! Main BABU NEXA AI hoon. Apna sawaal poochhiye.")
+        say("Namaste! Main BABU MASTER AI hoon. Main aapke liye sahi specialist agent chun sakta hoon. Apna sawaal poochhiye.")
     }
     private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
     private fun serverSettings() {
         val field = EditText(this).apply { setSingleLine(true); hint = "https://your-domain.com/api/chat"; setText(backend) }
-        AlertDialog.Builder(this).setTitle("BABU AI Server").setMessage("Apne deployed backend ka HTTPS /api/chat URL daalein. API key app mein kabhi na daalein.").setView(field).setPositiveButton("Save") { _, _ ->
+        AlertDialog.Builder(this).setTitle("BABU AI Server").setMessage("Deployed backend ka HTTPS /api/chat URL daalein. API key app mein kabhi na daalein.").setView(field).setPositiveButton("Save") { _, _ ->
             val value = field.text.toString().trim().trimEnd('/')
             if (value.startsWith("https://") && value.endsWith("/api/chat")) { prefs.edit().putString("backend_url", value).apply(); toast("Server URL save ho gaya") } else toast("Valid HTTPS URL /api/chat ke saath daalein")
         }.setNegativeButton("Cancel", null).show()
     }
     private fun say(s:String, user:Boolean=false) { val t=TextView(this).apply { text=(if(user) "Aap: " else "BABU: ")+s; textSize=16f; setTextColor(if(user) 0xFFBFDBFE.toInt() else -1); setPadding(12,10,12,10) }; log.addView(t); (log.parent as? ScrollView)?.post { (log.parent as ScrollView).fullScroll(ScrollView.FOCUS_DOWN) } }
+    private fun savedHistory(): JSONArray = try { JSONArray(prefs.getString("chat_history","[]")) } catch (_:Exception) { JSONArray() }
+    private fun saveTurn(user:String, assistant:String) {
+        val old=savedHistory(); val next=JSONArray()
+        for(i in (old.length()-10).coerceAtLeast(0) until old.length()) next.put(old.getJSONObject(i))
+        next.put(JSONObject().put("role","user").put("content",user))
+        next.put(JSONObject().put("role","assistant").put("content",assistant))
+        prefs.edit().putString("chat_history",next.toString()).apply()
+    }
     private fun ask(message:String) {
         say(message,true)
-        if(backend.isBlank() || !backend.startsWith("https://")) { say("AI server abhi configure nahi hai. Backend deploy hone ke baad live AI jawab milenge."); return }
+        if(backend.isBlank() || !backend.startsWith("https://")) { say("AI server abhi configure nahi hai. Server Settings mein deployed backend URL save karna hoga."); return }
         say("$agent soch raha hai…")
         thread {
             var c:HttpURLConnection?=null
             try {
+                val payload=JSONObject().put("message",message).put("agent",agent).put("history",savedHistory())
                 c=(URL(backend).openConnection() as HttpURLConnection).apply { requestMethod="POST"; connectTimeout=15000; readTimeout=60000; doOutput=true; setRequestProperty("Content-Type","application/json") }
-                c.outputStream.use { it.write(JSONObject().put("message",message).put("agent",agent).toString().toByteArray()) }
+                c.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
                 val code=c.responseCode; val body=(if(code in 200..299)c.inputStream else c.errorStream).bufferedReader().use{it.readText()}
-                if(code !in 200..299) error("HTTP $code")
-                val payload=JSONObject(body)
-                if (!payload.has("reply")) error(payload.optString("error", "AI service se jawab nahi mila."))
-                val answer=payload.optString("reply","Jawab nahi mila.")
+                val result=JSONObject(body)
+                if(code !in 200..299) error(result.optString("error","HTTP $code"))
+                if (!result.has("reply")) error(result.optString("error", "AI service se jawab nahi mila."))
+                val answer=result.optString("reply","Jawab nahi mila.")
+                saveTurn(message,answer)
                 runOnUiThread { say(answer); tts?.speak(answer,TextToSpeech.QUEUE_FLUSH,null,"babu") }
-            } catch(e:Exception) { runOnUiThread { say("Server se connect nahi hua. Backend setup aur internet check karein.") } }
+            } catch(e:Exception) { runOnUiThread { say("AI connection error: "+(e.message ?: "Internet ya backend check karein.")) } }
             finally { c?.disconnect() }
         }
     }
