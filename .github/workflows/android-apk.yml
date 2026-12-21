@@ -37,7 +37,7 @@ jobs:
           if (!live.ok || typeof liveBody.token !== "string" || !liveBody.token.startsWith("auth_tokens/")) throw new Error("Gemini Live token check failed: HTTP " + live.status + " " + (liveBody.error || "invalid token response"));
           console.log("Backend health, image route, and Gemini Live ephemeral token checks passed.");
           '
-      # Compile the latest Android Live Voice implementation on every main-branch update.\n      - name: Build debug APK
+      - name: Build debug APK
         shell: bash
         run: |
           set +e
