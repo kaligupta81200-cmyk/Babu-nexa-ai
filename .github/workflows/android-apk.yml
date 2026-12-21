@@ -21,7 +21,9 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Validate backend JavaScript
-        run: node --check server.js
+        run: |
+          node --check server.js
+          node --check functions/api/chat.js
       - name: Smoke-test live backend routes
         run: |
           node --input-type=module -e '
