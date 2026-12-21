@@ -58,7 +58,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(Button(this).apply { text="⚙ AI Server Settings"; styleButton(this); setOnClickListener { serverSettings() } })
         val agentScroll=HorizontalScrollView(this)
         val agentRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
-        agents.forEach { name -> agentRow.addView(Button(this).apply { text=name; styleButton(this, name==agents[0]); setOnClickListener { agent=name; toast("$name selected") } }) }
+        agents.forEach { name -> agentRow.addView(Button(this).apply { text=name; styleButton(this, name==agents[0]); setOnClickListener { agent=name; prefs.edit().putString("selected_agent",name).apply(); toast("$name selected") } }) }
         agentScroll.addView(agentRow); root.addView(agentScroll)
         val scroll=ScrollView(this); log=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(4,12,4,12) }
         scroll.addView(log); root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
@@ -225,49 +225,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
     private fun startHandsFree() {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { toast("Speech recognition available nahi hai"); return }
-        handsFree=true; waitingForCommand=false; prefs.edit().putBoolean("hands_free_enabled",true).apply(); handsFreeButton.text="■ Hands-free OFF"
-        speech=SpeechRecognizer.createSpeechRecognizer(this)
-        speech?.setRecognitionListener(object: RecognitionListener {
-            override fun onReadyForSpeech(params: android.os.Bundle?) {}
-            override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(rmsdB: Float) {}
-            override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() {}
-            override fun onError(error: Int) { if(handsFree) handler.postDelayed({ startListeningCycle() },800) }
-            override fun onResults(results: android.os.Bundle?) {
-                val spoken=results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                val lower=spoken.lowercase(Locale.ROOT)
-                val wake=listOf("hey babu","हे बाबू","हाय बाबू","ए बाबू")
-                val trigger=wake.firstOrNull { lower.contains(it) }
-                if(trigger!=null) {
-                    val command=spoken.substring(lower.indexOf(trigger)+trigger.length).trim()
-                    if(command.isNotBlank()) ask(command) else { waitingForCommand=true; speakAndResume("Ji, boliye", "wake") }
-                } else if(waitingForCommand) { waitingForCommand=false; if(lower.contains("stop listening") || lower.contains("band ho ja")) stopHandsFree() else ask(spoken) }
-                if(handsFree && !processingRequest) handler.postDelayed({ startListeningCycle() },600)
-            }
-            override fun onPartialResults(partialResults: android.os.Bundle?) {}
-            override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
-        })
-        say("Hands-free chalu hai. Hey Babu bolkar bulaiye. App khuli rehne par hi sunega.")
-        startListeningCycle()
-    }
-    private fun startListeningCycle() {
-        if(!handsFree || isFinishing || processingRequest || appPaused) return
-        val intent=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); putExtra(RecognizerIntent.EXTRA_LANGUAGE,"hi-IN"); putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1) }
-        try { speech?.startListening(intent) } catch (_:Exception) { if(handsFree) handler.postDelayed({ startListeningCycle() },1000) }
+        if(android.os.Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),45)
+            return
+        }
+        handsFree=true
+        prefs.edit().putBoolean("hands_free_enabled",true).apply()
+        handsFreeButton.text="■ Hands-free OFF"
+        val serviceIntent=Intent(this,WakeWordService::class.java)
+        try {
+            if(android.os.Build.VERSION.SDK_INT>=26) startForegroundService(serviceIntent) else startService(serviceIntent)
+            say("Background hands-free chalu hai. Hey Babu bolkar bulaiye. Notification se kabhi bhi band kar sakte hain; battery zyada lag sakti hai.")
+        } catch(e:Exception) {
+            handsFree=false
+            prefs.edit().putBoolean("hands_free_enabled",false).apply()
+            handsFreeButton.text="▶ Hands-free ON"
+            toast("Background voice start nahi hua: "+(e.message ?: "Permission check karein"))
+        }
     }
     private fun stopHandsFree() {
-        handsFree=false; waitingForCommand=false; prefs.edit().putBoolean("hands_free_enabled",false).apply(); handler.removeCallbacksAndMessages(null)
-        try { speech?.stopListening(); speech?.cancel(); speech?.destroy() } catch (_:Exception) {}
-        speech=null
+        handsFree=false
+        prefs.edit().putBoolean("hands_free_enabled",false).apply()
+        stopService(Intent(this,WakeWordService::class.java))
         if(::handsFreeButton.isInitialized) handsFreeButton.text="▶ Hands-free ON"
+        say("Hands-free band kar diya.")
     }
-
     private fun listen() { if(checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 41); return }; try { startActivityForResult(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); putExtra(RecognizerIntent.EXTRA_LANGUAGE,"hi-IN") },41) } catch(e:Exception){toast("Voice input available nahi hai")} }
     @Deprecated("legacy callback")
     override fun onActivityResult(r:Int, code:Int, data:Intent?) { super.onActivityResult(r,code,data); if(r==41 && code==RESULT_OK) data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let{ask(it)} }
     override fun onRequestPermissionsResult(requestCode:Int, permissions:Array<out String>, grantResults:IntArray) { super.onRequestPermissionsResult(requestCode,permissions,grantResults); if(grantResults.isNotEmpty() && grantResults[0]==PackageManager.PERMISSION_GRANTED) {
         if(requestCode==43) startHandsFree()
+        if(requestCode==45) startHandsFree()
         if(requestCode==41) listen()
         if(requestCode==44) {
             val text=prefs.getString("pending_reminder_text","").orEmpty()
@@ -288,9 +276,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if(result==TextToSpeech.ERROR) { processingRequest=false; if(handsFree) handler.postDelayed({ startListeningCycle() },800) }
     }
     override fun onInit(status:Int) { if(status==TextToSpeech.SUCCESS) tts?.setLanguage(Locale("hi","IN")) }
-    override fun onPause() { appPaused=true; if(handsFree) try { speech?.stopListening(); speech?.cancel() } catch (_:Exception) {}; super.onPause() }
-    override fun onResume() { super.onResume(); appPaused=false; if(handsFree) handler.postDelayed({ startListeningCycle() },700) }
-    override fun onDestroy(){ handsFree=false; handler.removeCallbacksAndMessages(null); try { speech?.cancel(); speech?.destroy() } catch (_:Exception) {}; speech=null; tts?.shutdown(); super.onDestroy() }
+    override fun onPause() { appPaused=true; super.onPause() }
+    override fun onResume() { super.onResume(); appPaused=false; if(!prefs.getBoolean("hands_free_enabled",false) && ::handsFreeButton.isInitialized) handsFreeButton.text="▶ Hands-free ON" }
+    override fun onDestroy(){ handler.removeCallbacksAndMessages(null); tts?.shutdown(); super.onDestroy() }
 }
 
 class ReminderReceiver : BroadcastReceiver() {
