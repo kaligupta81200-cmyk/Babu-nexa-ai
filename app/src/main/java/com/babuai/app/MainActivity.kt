@@ -270,7 +270,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             override fun onError(id:String?) { runOnUiThread { processingRequest=false;  } }
         })
         val result=tts?.speak(text,TextToSpeech.QUEUE_FLUSH,null,utteranceId)
-        if(result==TextToSpeech.ERROR) { processingRequest=false; if(handsFree) handler.postDelayed({ startListeningCycle() },800) }
+        if(result==TextToSpeech.ERROR) { processingRequest=false }
     }
     override fun onInit(status:Int) { if(status==TextToSpeech.SUCCESS) tts?.setLanguage(Locale("hi","IN")) }
     override fun onPause() { appPaused=true; super.onPause() }
