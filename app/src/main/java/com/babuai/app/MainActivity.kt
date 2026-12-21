@@ -274,7 +274,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
     override fun onInit(status:Int) { if(status==TextToSpeech.SUCCESS) tts?.setLanguage(Locale("hi","IN")) }
     override fun onPause() { appPaused=true; super.onPause() }
-    override fun onResume() { super.onResume(); appPaused=false; if(!prefs.getBoolean("hands_free_enabled",false) && ::handsFreeButton.isInitialized) handsFreeButton.text="▶ Hands-free ON" }
+    override fun onResume() { super.onResume(); appPaused=false; if(::handsFreeButton.isInitialized) { handsFree=prefs.getBoolean("hands_free_enabled",false); handsFreeButton.text=if(handsFree) "■ Hands-free OFF" else "▶ Hands-free ON" } }
     override fun onDestroy(){ handler.removeCallbacksAndMessages(null); tts?.shutdown(); super.onDestroy() }
 }
 
