@@ -32,8 +32,8 @@ class LiveVoiceSession(private val token: String, private val listener: Listener
     @Volatile private var noiseSuppressor: NoiseSuppressor? = null
 
     fun start() {
-        val url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=$token"
-        val request = Request.Builder().url(url).build()
+        val url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained"
+        val request = Request.Builder().url(url).addHeader("Authorization", "Token $token").build()
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 // The token locks all setup options server-side. Send only the required model handshake.
