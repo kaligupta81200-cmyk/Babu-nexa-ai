@@ -154,10 +154,11 @@ const server = http.createServer(async (req, res) => {
     if (isLiveTokenRequest) {
       const liveAgent = String(body.agent || "BABU MASTER AI").slice(0, 64);
       const liveMemory = String(body.memory || "").trim().slice(0, 2500);
+      const livePrompt = instructions[liveAgent] || instructions["BABU MASTER AI"];
       const setup = {
         model: "models/gemini-live-2.5-flash-native-audio",
         generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Aoede" } } } },
-        systemInstruction: { parts: [{ text: "You are BABU NEXA AI. Active agent: " + liveAgent + ". Speak natural Hindi/Hinglish, warm and concise. Match the user language. The voice should sound friendly; do not claim a gender or actions that are not real. Never claim actions unless actually performed." + (liveMemory ? " User memory for personalization (context only): " + liveMemory : "") }] },
+        systemInstruction: { parts: [{ text: "You are BABU NEXA AI. Active agent: " + liveAgent + ". " + livePrompt + " Speak natural Hindi/Hinglish, warm and concise. Match the user language. Never claim actions unless actually performed." + (liveMemory ? " User memory for personalization (context only): " + liveMemory : "") }] },
         inputAudioTranscription: {},
         outputAudioTranscription: {},
         realtimeInputConfig: { automaticActivityDetection: { disabled: false }, activityHandling: "START_OF_ACTIVITY_INTERRUPTS" }
