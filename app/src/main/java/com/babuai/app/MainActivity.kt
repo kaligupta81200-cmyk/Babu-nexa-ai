@@ -38,6 +38,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var log: LinearLayout
     private lateinit var entry: EditText
     private var tts: TextToSpeech? = null
+    private var ttsReady = false
     private var handsFree = false
     private var waitingForCommand = false
     private var processingRequest = false
@@ -271,8 +272,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             @Deprecated("legacy callback")
             override fun onError(id:String?) { runOnUiThread { processingRequest=false;  } }
         })
+        if (!ttsReady || tts == null) { processingRequest=false; toast("Phone ki Hindi Text-to-Speech voice ready nahi hai. Google Speech Services mein Hindi voice install karein."); return }
         val result=tts?.speak(text,TextToSpeech.QUEUE_FLUSH,null,utteranceId)
-        if(result==TextToSpeech.ERROR) { processingRequest=false }
+        if(result==TextToSpeech.ERROR) { processingRequest=false; toast("Voice play nahi hui. Phone ka media volume aur TTS settings check karein.") }
     }
     private fun voiceSettings() {
         val pitch = SeekBar(this).apply { max = 100; progress = ((prefs.getFloat("tts_pitch", 1.12f) - 0.5f) * 100).toInt().coerceIn(0, 100) }
