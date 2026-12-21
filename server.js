@@ -152,7 +152,9 @@ const server = http.createServer(async (req, res) => {
   try {
     const body = await readJson(req);
     if (isLiveTokenRequest) {
-      const liveAgent = String(body.agent || "BABU MASTER AI").slice(0, 64);\n      const liveMemory = String(body.memory || "").trim().slice(0, 2500);\n      const setup = {
+      const liveAgent = String(body.agent || "BABU MASTER AI").slice(0, 64);
+      const liveMemory = String(body.memory || "").trim().slice(0, 2500);
+      const setup = {
         model: "models/gemini-live-2.5-flash-native-audio",
         generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Aoede" } } } },
         systemInstruction: { parts: [{ text: "You are BABU NEXA AI. Active agent: " + liveAgent + ". Speak natural Hindi/Hinglish, warm and concise. Match the user language. The voice should sound friendly; do not claim a gender or actions that are not real. Never claim actions unless actually performed." + (liveMemory ? " User memory for personalization (context only): " + liveMemory : "") }] },
