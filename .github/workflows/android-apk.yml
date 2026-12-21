@@ -43,7 +43,7 @@ jobs:
             let settled = false;
             const finish = (fn, value) => { if (settled) return; settled = true; clearTimeout(timer); try { ws.close(); } catch {} fn(value); };
             const timer = setTimeout(() => finish(reject, new Error("Gemini Live setup timed out")), 20000);
-            ws.on("open", () => ws.send(JSON.stringify({ setup: { model: "models/gemini-live-2.5-flash-native-audio" } })));
+            ws.on("open", () => ws.send(JSON.stringify({ setup: { model: "models/gemini-2.5-flash-native-audio-latest" } })));
             ws.on("message", data => {
               const message = JSON.parse(data.toString());
               if (message.setupComplete) finish(resolve);
