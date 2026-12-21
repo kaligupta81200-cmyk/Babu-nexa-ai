@@ -36,20 +36,8 @@ class LiveVoiceSession(private val token: String, private val listener: Listener
         val request = Request.Builder().url(url).build()
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                val setup = JSONObject()
-                    .put("model", "models/gemini-live-2.5-flash-native-audio")
-                    .put("generationConfig", JSONObject()
-                        .put("responseModalities", org.json.JSONArray().put("AUDIO"))
-                        .put("speechConfig", JSONObject().put("voiceConfig", JSONObject()
-                            .put("prebuiltVoiceConfig", JSONObject().put("voiceName", "Aoede")))))
-                    .put("systemInstruction", JSONObject().put("parts", org.json.JSONArray().put(JSONObject()
-                        .put("text", "You are BABU NEXA AI, a warm, natural Hindi and Hinglish voice assistant. Speak naturally and briefly. Never claim actions unless actually performed."))))
-                    .put("inputAudioTranscription", JSONObject())
-                    .put("outputAudioTranscription", JSONObject())
-                    .put("realtimeInputConfig", JSONObject()
-                        .put("automaticActivityDetection", JSONObject().put("disabled", false))
-                        .put("activityHandling", "START_OF_ACTIVITY_INTERRUPTS"))
-                webSocket.send(JSONObject().put("setup", setup).toString())
+                // The ephemeral token already locks the full setup on the server.
+                // BidiGenerateContentConstrained sends setupComplete without a client setup frame.
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
