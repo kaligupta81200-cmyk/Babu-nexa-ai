@@ -23,13 +23,13 @@ function resolveAgent(requestedAgent, message) {
   if (requestedAgent !== "BABU MASTER AI") return requestedAgent;
   const text = String(message || "").toLowerCase();
   const routes = [
-    ["Image Creator", /\\b(image|photo|picture|draw|illustration|logo|poster|wallpaper)\\b|तस्वीर|चित्र|फोटो/],
-    ["App Builder", /\\b(build an app|create an app|android app|apk|website|application)\\b|app banao|app banana|ऐप बनाओ|एप बनाओ/],
-    ["Coding Agent", /\\b(code|coding|program|bug|debug|javascript|kotlin|python|script)\\b|कोड|प्रोग्राम/],
-    ["Study Tutor", /\\b(study|homework|exam|teach|learn|lesson|quiz)\\b|पढ़ाई|पढ़ाओ|समझाओ|होमवर्क/],
-    ["Security Monitor", /\\b(security|secure|virus|malware|hacked|hack|privacy|password)\\b|सुरक्षा|वायरस|हैक/],
-    ["Personal Assistant", /\\b(reminder|remind me|schedule|plan|todo|appointment|daily task)\\b|याद दिला|योजना|काम याद/],
-    ["Voice Assistant", /\\b(voice|speak|listen|pronounce|speech)\\b|आवाज़|बोलकर|बोलो/]
+    ["Image Creator", /\b(image|photo|picture|draw|illustration|logo|poster|wallpaper)\b|तस्वीर|चित्र|फोटो/],
+    ["App Builder", /\b(build an app|create an app|android app|apk|website|application)\b|app banao|app banana|ऐप बनाओ|एप बनाओ/],
+    ["Coding Agent", /\b(code|coding|program|bug|debug|javascript|kotlin|python|script)\b|कोड|प्रोग्राम/],
+    ["Study Tutor", /\b(study|homework|exam|teach|learn|lesson|quiz)\b|पढ़ाई|पढ़ाओ|समझाओ|होमवर्क/],
+    ["Security Monitor", /\b(security|secure|virus|malware|hacked|hack|privacy|password)\b|सुरक्षा|वायरस|हैक/],
+    ["Personal Assistant", /\b(reminder|remind me|schedule|plan|todo|appointment|daily task)\b|याद दिला|योजना|काम याद/],
+    ["Voice Assistant", /\b(voice|speak|listen|pronounce|speech)\b|आवाज़|बोलकर|बोलो/]
   ];
   for (const [agent, pattern] of routes) if (pattern.test(text)) return agent;
   return "Knowledge Agent";
