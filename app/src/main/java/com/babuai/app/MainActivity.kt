@@ -21,7 +21,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var entry: EditText
     private var tts: TextToSpeech? = null
     private val prefs by lazy { getSharedPreferences("babu_settings", MODE_PRIVATE) }
-    private val backend get() = prefs.getString("backend_url", BuildConfig.BABU_BACKEND_URL)?.trim().orEmpty()
+    private val backend get() = prefs.getString("backend_url", "https://babu-nexa-ai-api.onrender.com/api/chat")?.trim().orEmpty()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
