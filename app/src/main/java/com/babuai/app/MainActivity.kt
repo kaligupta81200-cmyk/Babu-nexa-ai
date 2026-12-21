@@ -14,6 +14,14 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.widget.*
 import android.app.AlertDialog
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.os.SystemClock
 import org.json.JSONObject
 import org.json.JSONArray
 import java.net.HttpURLConnection
@@ -57,10 +65,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         handsFreeButton=Button(this).apply { text="▶ Hands-free ON"; setOnClickListener { toggleHandsFree() } }
         actions.addView(handsFreeButton,LinearLayout.LayoutParams(0,-2,2f))
         root.addView(Button(this).apply { text="🧠 My Memory"; setOnClickListener { memorySettings() } })
+        root.addView(Button(this).apply { text="🔔 Smart Reminder"; setOnClickListener { reminderDialog() } })
         root.addView(actions); setContentView(root)
         say("Namaste! Main BABU MASTER AI hoon. Main aapke liye sahi specialist agent chun sakta hoon. Apna sawaal poochhiye.")
     }
     private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
+    private fun reminderDialog() {
+        val message=EditText(this).apply { hint="Reminder kis baat ka hai?" }
+        val minutes=EditText(this).apply { hint="Kitne minute baad?"; inputType=android.text.InputType.TYPE_CLASS_NUMBER }
+        val box=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(24,8,24,0); addView(message); addView(minutes) }
+        AlertDialog.Builder(this).setTitle("Smart Reminder").setMessage("Phone par local notification schedule karein.")
+            .setView(box).setPositiveButton("Schedule") { _,_ ->
+                val text=message.text.toString().trim()
+                val delay=minutes.text.toString().toLongOrNull()
+                if(text.isBlank() || delay==null || delay !in 1..10080) { toast("Message aur 1 se 10080 minute ka time daalein"); return@setPositiveButton }
+                if(android.os.Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) {
+                    prefs.edit().putString("pending_reminder_text",text).putLong("pending_reminder_minutes",delay).apply()
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),44)
+                    return@setPositiveButton
+                }
+                scheduleReminder(text,delay)
+            }.setNegativeButton("Cancel",null).show()
+    }
+    private fun scheduleReminder(text:String, minutes:Long) {
+        val intent=Intent(this,ReminderReceiver::class.java).putExtra("message",text)
+        val pi=PendingIntent.getBroadcast(this, (System.currentTimeMillis()%Int.MAX_VALUE).toInt(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val alarm=getSystemService(ALARM_SERVICE) as AlarmManager
+        alarm.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,SystemClock.elapsedRealtime()+minutes*60_000L,pi)
+        toast("Reminder schedule ho gaya")
+    }
     private fun memorySettings() {
         val field=EditText(this).apply {
             hint="Jaise: mujhe Hindi mein jawab pasand hain"
@@ -164,7 +197,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun listen() { if(checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 41); return }; try { startActivityForResult(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); putExtra(RecognizerIntent.EXTRA_LANGUAGE,"hi-IN") },41) } catch(e:Exception){toast("Voice input available nahi hai")} }
     @Deprecated("legacy callback")
     override fun onActivityResult(r:Int, code:Int, data:Intent?) { super.onActivityResult(r,code,data); if(r==41 && code==RESULT_OK) data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let{ask(it)} }
-    override fun onRequestPermissionsResult(requestCode:Int, permissions:Array<out String>, grantResults:IntArray) { super.onRequestPermissionsResult(requestCode,permissions,grantResults); if(grantResults.isNotEmpty() && grantResults[0]==PackageManager.PERMISSION_GRANTED) { if(requestCode==43) startHandsFree(); if(requestCode==41) listen() } }
+    override fun onRequestPermissionsResult(requestCode:Int, permissions:Array<out String>, grantResults:IntArray) { super.onRequestPermissionsResult(requestCode,permissions,grantResults); if(grantResults.isNotEmpty() && grantResults[0]==PackageManager.PERMISSION_GRANTED) {
+        if(requestCode==43) startHandsFree()
+        if(requestCode==41) listen()
+        if(requestCode==44) {
+            val text=prefs.getString("pending_reminder_text","").orEmpty()
+            val mins=prefs.getLong("pending_reminder_minutes",0L)
+            if(text.isNotBlank() && mins>0) scheduleReminder(text,mins)
+            prefs.edit().remove("pending_reminder_text").remove("pending_reminder_minutes").apply()
+        }
+    } }
     private fun speakAndResume(text:String, utteranceId:String) {
         processingRequest = true
         tts?.setOnUtteranceProgressListener(object: UtteranceProgressListener() {
@@ -180,4 +222,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onPause() { appPaused=true; if(handsFree) try { speech?.stopListening(); speech?.cancel() } catch (_:Exception) {}; super.onPause() }
     override fun onResume() { super.onResume(); appPaused=false; if(handsFree) handler.postDelayed({ startListeningCycle() },700) }
     override fun onDestroy(){ handsFree=false; handler.removeCallbacksAndMessages(null); try { speech?.cancel(); speech?.destroy() } catch (_:Exception) {}; speech=null; tts?.shutdown(); super.onDestroy() }
+}
+
+class ReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val manager=context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channelId="babu_reminders"
+        if(android.os.Build.VERSION.SDK_INT>=26) manager.createNotificationChannel(NotificationChannel(channelId,"BABU Reminders",NotificationManager.IMPORTANCE_DEFAULT))
+        val builder=if(android.os.Build.VERSION.SDK_INT>=26) Notification.Builder(context,channelId) else Notification.Builder(context).setPriority(Notification.PRIORITY_DEFAULT)
+        val notification=builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("BABU NEXA AI Reminder")
+            .setContentText(intent.getStringExtra("message") ?: "Aapka reminder")
+            .setAutoCancel(true).build()
+        manager.notify((System.currentTimeMillis()%Int.MAX_VALUE).toInt(),notification)
+    }
 }
