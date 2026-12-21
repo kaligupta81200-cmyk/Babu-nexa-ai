@@ -6,6 +6,8 @@ import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
 import android.util.Base64
 import okhttp3.*
 import org.json.JSONObject
@@ -26,6 +28,8 @@ class LiveVoiceSession(private val token: String, private val listener: Listener
     @Volatile private var setupComplete = false
     @Volatile private var recorder: AudioRecord? = null
     @Volatile private var player: AudioTrack? = null
+    @Volatile private var echoCanceler: AcousticEchoCanceler? = null
+    @Volatile private var noiseSuppressor: NoiseSuppressor? = null
 
     fun start() {
         val url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=$token"
@@ -100,6 +104,8 @@ class LiveVoiceSession(private val token: String, private val listener: Listener
                 val audio = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufferSize)
                 recorder = audio
+                if (AcousticEchoCanceler.isAvailable()) echoCanceler = AcousticEchoCanceler.create(audio.audioSessionId)?.apply { enabled = true }
+                if (NoiseSuppressor.isAvailable()) noiseSuppressor = NoiseSuppressor.create(audio.audioSessionId)?.apply { enabled = true }
                 audio.startRecording()
                 val buffer = ByteArray(2048)
                 while (running && audio.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
@@ -118,6 +124,10 @@ class LiveVoiceSession(private val token: String, private val listener: Listener
                 try { recorder?.stop() } catch (_: Exception) {}
                 recorder?.release()
                 recorder = null
+                try { echoCanceler?.release() } catch (_: Exception) {}
+                try { noiseSuppressor?.release() } catch (_: Exception) {}
+                echoCanceler = null
+                noiseSuppressor = null
             }
         }
     }
