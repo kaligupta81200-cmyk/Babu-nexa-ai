@@ -31,6 +31,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var handsFree = false
     private var waitingForCommand = false
     private var processingRequest = false
+    private var appPaused = false
     private lateinit var handsFreeButton: Button
     private val handler = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("babu_settings", MODE_PRIVATE) }
@@ -131,7 +132,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         startListeningCycle()
     }
     private fun startListeningCycle() {
-        if(!handsFree || isFinishing || processingRequest) return
+        if(!handsFree || isFinishing || processingRequest || appPaused) return
         val intent=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); putExtra(RecognizerIntent.EXTRA_LANGUAGE,"hi-IN"); putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1) }
         try { speech?.startListening(intent) } catch (_:Exception) { if(handsFree) handler.postDelayed({ startListeningCycle() },1000) }
     }
@@ -158,7 +159,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if(result==TextToSpeech.ERROR) { processingRequest=false; if(handsFree) handler.postDelayed({ startListeningCycle() },800) }
     }
     override fun onInit(status:Int) { if(status==TextToSpeech.SUCCESS) tts?.setLanguage(Locale("hi","IN")) }
-    override fun onPause() { if(handsFree) try { speech?.stopListening() } catch (_:Exception) {}; super.onPause() }
-    override fun onResume() { super.onResume(); if(handsFree) handler.postDelayed({ startListeningCycle() },700) }
+    override fun onPause() { appPaused=true; if(handsFree) try { speech?.stopListening(); speech?.cancel() } catch (_:Exception) {}; super.onPause() }
+    override fun onResume() { super.onResume(); appPaused=false; if(handsFree) handler.postDelayed({ startListeningCycle() },700) }
     override fun onDestroy(){ handsFree=false; handler.removeCallbacksAndMessages(null); try { speech?.cancel(); speech?.destroy() } catch (_:Exception) {}; speech=null; tts?.shutdown(); super.onDestroy() }
 }
