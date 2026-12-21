@@ -100,7 +100,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val notifications=if(android.os.Build.VERSION.SDK_INT<33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED) "Allowed" else "Not allowed"
         val https=if(backend.startsWith("https://")) "Secure HTTPS" else "Check server URL"
         val memory=if((prefs.getString("user_memory","") ?: "").isBlank()) "No personal notes saved" else "Saved locally on this phone"
-        val report="Microphone permission: $mic\nNotifications: $notifications\nBackend connection: $https\nPersonal memory: $memory\n\nThis is a basic app privacy check, not a full device malware scan."
+        val report="Microphone permission: $mic
+Notifications: $notifications
+Backend connection: $https
+Personal memory: $memory
+
+This is a basic app privacy check, not a full device malware scan."
         AlertDialog.Builder(this).setTitle("BABU Security Check").setMessage(report).setPositiveButton("OK",null).show()
     }
     private fun reminderDialog() {
@@ -236,7 +241,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     requestMethod = "POST"; connectTimeout = 15000; readTimeout = 30000
                     doOutput = true; setRequestProperty("Content-Type", "application/json")
                 }
-                val tokenPayload = JSONObject().put("agent", agent).put("memory", prefs.getString("user_memory", "") ?: "")\n                connection.outputStream.use { it.write(tokenPayload.toString().toByteArray(Charsets.UTF_8)) }
+                val tokenPayload = JSONObject().put("agent", agent).put("memory", prefs.getString("user_memory", "") ?: "")
+                connection.outputStream.use { it.write(tokenPayload.toString().toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
                 val body = (if (code in 200..299) connection.inputStream else connection.errorStream).bufferedReader().use { it.readText() }
                 val result = JSONObject(body)
