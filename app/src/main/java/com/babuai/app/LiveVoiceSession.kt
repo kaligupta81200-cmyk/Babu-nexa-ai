@@ -139,13 +139,19 @@ class LiveVoiceSession(private val token: String, private val listener: Listener
         }
     }
 
-    private fun releaseAudio() {
+    @Synchronized private fun releaseAudio() {
         try { recorder?.stop() } catch (_: Exception) {}
         try { recorder?.release() } catch (_: Exception) {}
         recorder = null
+        try { player?.pause() } catch (_: Exception) {}
+        try { player?.flush() } catch (_: Exception) {}
         try { player?.stop() } catch (_: Exception) {}
         try { player?.release() } catch (_: Exception) {}
         player = null
+        try { echoCanceler?.release() } catch (_: Exception) {}
+        try { noiseSuppressor?.release() } catch (_: Exception) {}
+        echoCanceler = null
+        noiseSuppressor = null
     }
 
     fun stop() {
