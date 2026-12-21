@@ -13,6 +13,22 @@ const instructions = {
   "Security Monitor": "You are BABU NEXA AI Security Guide. Give defensive device and account security advice. Never claim to scan or monitor a device unless an authorized security tool actually did so."
 };
 
+function resolveAgent(requestedAgent, message) {
+  if (requestedAgent !== "BABU MASTER AI") return requestedAgent;
+  const text = String(message || "").toLowerCase();
+  const routes = [
+    ["Image Creator", /\b(image|photo|picture|draw|illustration|logo|poster|wallpaper)\b|तस्वीर|चित्र|फोटो/],
+    ["App Builder", /\b(build an app|create an app|android app|apk|website|application)\b|app banao|app banana|ऐप बनाओ|एप बनाओ/],
+    ["Coding Agent", /\b(code|coding|program|bug|debug|javascript|kotlin|python|script)\b|कोड|प्रोग्राम/],
+    ["Study Tutor", /\b(study|homework|exam|teach|learn|lesson|quiz)\b|पढ़ाई|पढ़ाओ|समझाओ|होमवर्क/],
+    ["Security Monitor", /\b(security|secure|virus|malware|hacked|hack|privacy|password)\b|सुरक्षा|वायरस|हैक/],
+    ["Personal Assistant", /\b(reminder|remind me|schedule|plan|todo|appointment|daily task)\b|याद दिला|योजना|काम याद/],
+    ["Voice Assistant", /\b(voice|speak|listen|pronounce|speech)\b|आवाज़|बोलकर|बोलो/]
+  ];
+  for (const [agent, pattern] of routes) if (pattern.test(text)) return agent;
+  return "Knowledge Agent";
+}
+
 function jsonError(message, status, retryable = false, headers = {}) {
   return Response.json({ error: message, retryable }, { status, headers });
 }
@@ -42,7 +58,8 @@ export async function onRequestPost({ request, env }) {
   if (message.length > MAX_MESSAGE_LENGTH) return jsonError("Message is too long. Please keep it under 8000 characters.", 413);
 
   const requestedAgent = String(body.agent || "BABU MASTER AI").slice(0, 64);
-  const agent = Object.hasOwn(instructions, requestedAgent) ? requestedAgent : "BABU MASTER AI";
+  const selectedAgent = Object.hasOwn(instructions, requestedAgent) ? requestedAgent : "BABU MASTER AI";
+  const agent = resolveAgent(selectedAgent, message);
   const memory = String(body.memory || "").trim().slice(0, MAX_MEMORY_LENGTH);
   const history = Array.isArray(body.history) ? body.history.slice(-10).filter(item =>
     item && (item.role === "user" || item.role === "assistant") && typeof item.content === "string"
