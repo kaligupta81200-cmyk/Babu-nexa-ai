@@ -181,7 +181,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
     private fun createImage(prompt:String) {
-        say("Aapki image bana raha hoon…")
+        say("Image banane par OpenAI API usage charges lag sakte hain. Image bana raha hoon…")
         thread {
             var c:HttpURLConnection?=null
             try {
