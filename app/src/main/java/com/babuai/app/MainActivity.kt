@@ -44,6 +44,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var processingRequest = false
     private var appPaused = false
     private lateinit var handsFreeButton: Button
+    private var liveVoice: LiveVoiceSession? = null
+    private lateinit var liveVoiceButton: Button
     private val handler = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("babu_settings", MODE_PRIVATE) }
     private val backend get() = prefs.getString("backend_url", "https://babu-nexa-ai-api.onrender.com/api/chat")?.trim().orEmpty()
@@ -57,6 +59,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(TextView(this).apply { text="Hindi AI saathi • Master AI + specialist agents"; setTextColor(0xFFB9C5D8.toInt()); textSize=14f })
         root.addView(Button(this).apply { text="⚙ AI Server Settings"; styleButton(this); setOnClickListener { serverSettings() } })
         root.addView(Button(this).apply { text="🎙 BABU Voice Settings"; styleButton(this); setOnClickListener { voiceSettings() } })
+        liveVoiceButton=Button(this).apply { text="▶ Live Voice (Beta)"; styleButton(this,true); setOnClickListener { toggleLiveVoice() } }
+        root.addView(liveVoiceButton)
         val agentScroll=HorizontalScrollView(this)
         val agentRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
         agents.forEach { name -> agentRow.addView(Button(this).apply { text=name; styleButton(this, name==agents[0]); setOnClickListener { agent=name; prefs.edit().putString("selected_agent",name).apply(); toast("$name selected") } }) }
@@ -217,6 +221,47 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } finally { c?.disconnect() }
         }
     }
+    private fun toggleLiveVoice() {
+        if (liveVoice != null) { liveVoice?.stop(); liveVoice = null; liveVoiceButton.text = "▶ Live Voice (Beta)"; toast("Live voice band ho gaya"); return }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 46); return
+        }
+        liveVoiceButton.isEnabled = false
+        liveVoiceButton.text = "Connecting…"
+        thread {
+            var connection: HttpURLConnection? = null
+            try {
+                val tokenUrl = backend.removeSuffix("/api/chat") + "/api/live-token"
+                connection = (URL(tokenUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"; connectTimeout = 15000; readTimeout = 30000
+                    doOutput = true; setRequestProperty("Content-Type", "application/json")
+                }
+                connection.outputStream.use { it.write("{}".toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val body = (if (code in 200..299) connection.inputStream else connection.errorStream).bufferedReader().use { it.readText() }
+                val result = JSONObject(body)
+                if (code !in 200..299) error(result.optString("error", "Live token failed (HTTP $code)"))
+                val token = result.optString("token")
+                if (token.isBlank()) error("Live token missing")
+                runOnUiThread {
+                    try {
+                        liveVoice = LiveVoiceSession(token, object : LiveVoiceSession.Listener {
+                            override fun onReady() { runOnUiThread { liveVoiceButton.isEnabled = true; liveVoiceButton.text = "■ Stop Live Voice"; say("Live voice connected. Ab Hindi mein baat kijiye.") } }
+                            override fun onTranscript(text: String, fromUser: Boolean) { runOnUiThread { say(text, fromUser) } }
+                            override fun onError(message: String) { runOnUiThread { say("Live voice error: $message"); liveVoiceButton.isEnabled = true; liveVoiceButton.text = "▶ Live Voice (Beta)"; liveVoice = null } }
+                            override fun onClosed() { runOnUiThread { liveVoiceButton.isEnabled = true; liveVoiceButton.text = "▶ Live Voice (Beta)"; liveVoice = null } }
+                        })
+                        liveVoice?.start()
+                    } catch (e: Exception) {
+                        liveVoice = null; liveVoiceButton.isEnabled = true; liveVoiceButton.text = "▶ Live Voice (Beta)"
+                        say("Live voice start nahi hua: " + (e.message ?: "unknown error"))
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { liveVoiceButton.isEnabled = true; liveVoiceButton.text = "▶ Live Voice (Beta)"; say("Live voice setup error: " + (e.message ?: "check internet/backend")) }
+            } finally { connection?.disconnect() }
+        }
+    }
     private fun toggleHandsFree() {
         handsFree=prefs.getBoolean("hands_free_enabled",handsFree)
         if (handsFree) { stopHandsFree(); return }
@@ -254,6 +299,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("legacy callback")
     override fun onActivityResult(r:Int, code:Int, data:Intent?) { super.onActivityResult(r,code,data); if(r==41 && code==RESULT_OK) data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let{ask(it)} }
     override fun onRequestPermissionsResult(requestCode:Int, permissions:Array<out String>, grantResults:IntArray) { super.onRequestPermissionsResult(requestCode,permissions,grantResults); if(grantResults.isNotEmpty() && grantResults[0]==PackageManager.PERMISSION_GRANTED) {
+        if(requestCode==46) toggleLiveVoice()
         if(requestCode==43) startHandsFree()
         if(requestCode==45) startHandsFree()
         if(requestCode==41) listen()
@@ -301,7 +347,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
     override fun onPause() { appPaused=true; super.onPause() }
     override fun onResume() { super.onResume(); appPaused=false; if(::handsFreeButton.isInitialized) { handsFree=prefs.getBoolean("hands_free_enabled",false); handsFreeButton.text=if(handsFree) "■ Hands-free OFF" else "▶ Hands-free ON" } }
-    override fun onDestroy(){ handler.removeCallbacksAndMessages(null); tts?.shutdown(); super.onDestroy() }
+    override fun onDestroy(){ liveVoice?.stop(); liveVoice=null; handler.removeCallbacksAndMessages(null); tts?.shutdown(); super.onDestroy() }
 }
 
 class ReminderReceiver : BroadcastReceiver() {
