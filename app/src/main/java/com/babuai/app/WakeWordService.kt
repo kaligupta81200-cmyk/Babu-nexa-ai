@@ -110,7 +110,13 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
                 val command = spoken.substring((index + wake.length).coerceAtMost(spoken.length)).trim()
                 if (command.isNotBlank()) {
                     waitingForCommand = false
-                    processCommand(command)
+                    val commandLower = command.lowercase(Locale.ROOT)
+                    if (commandLower.contains("stop listening") || commandLower.contains("band ho ja") || commandLower.contains("बंद हो जा")) {
+                        prefs.edit().putBoolean("hands_free_enabled", false).apply()
+                        stopSelf()
+                    } else {
+                        processCommand(command)
+                    }
                 } else {
                     waitingForCommand = true
                     speak("Ji boliye")
