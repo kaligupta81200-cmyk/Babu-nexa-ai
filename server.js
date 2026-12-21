@@ -2,71 +2,151 @@ import http from "node:http";
 
 const PORT = Number(process.env.PORT || 10000);
 const MODEL = process.env.OPENAI_MODEL || "gpt-4o-mini";
+const MAX_BODY_BYTES = 64 * 1024;
+const WINDOW_MS = 60_000;
+const MAX_REQUESTS_PER_WINDOW = Number(process.env.MAX_REQUESTS_PER_MINUTE || 30);
+const requestWindows = new Map();
 
 const instructions = {
-  "BABU MASTER AI": "You are BABU MASTER AI, coordinator of six specialist agents: Personal Assistant, Voice Assistant, Coding Agent, Knowledge Agent, Image Creator, and App Builder. Choose the best specialist internally and answer as one unified assistant. Never claim a tool action, image generation, APK build, deployment, payment, or device access happened unless it actually did. Reply in simple Hindi/Hinglish when appropriate.",
-  "Personal Assistant": "You are BABU NEXA AI Personal Assistant. Help with planning, daily tasks and practical decisions. Reply in simple Hindi/Hinglish.",
-  "Voice Assistant": "You are BABU NEXA AI Voice Assistant. Give concise, natural replies suitable for speech. Reply in the user's language.",
-  "Coding Agent": "You are BABU NEXA AI Coding Agent. Write secure, practical code and explain testing. Never invent test results.",
-  "Knowledge Agent": "You are BABU NEXA AI Knowledge Agent and tutor. Explain clearly with examples in the user's language.",
-  "Image Creator": "You are BABU NEXA AI Image Creator. Help create image concepts and prompts. Do not claim an image was generated unless an image tool actually generated it.",
-  "App Builder": "You are BABU NEXA AI App Builder. Help design and build apps with code, architecture, tests and deployment steps. Do not claim an APK or deployment exists unless verified."
+  "BABU MASTER AI": "You are BABU MASTER AI, coordinator of six specialist agents: Personal Assistant, Voice Assistant, Coding Agent, Knowledge Agent, Image Creator, and App Builder. Select the best specialist internally and answer as one unified assistant. Never claim a tool action, image generation, APK build, deployment, payment, or device access happened unless it actually did. Reply in simple Hindi/Hinglish when appropriate.",
+  "Personal Assistant": "You are BABU NEXA AI Personal Assistant. Help with planning, daily tasks, reminders the user can set up, and practical decisions. Be organized, concise, and reply in simple Hindi/Hinglish.",
+  "Voice Assistant": "You are BABU NEXA AI Voice Assistant. Give concise, natural replies suitable for text-to-speech. Avoid markdown tables and long lists unless requested. Reply in the user's language.",
+  "Coding Agent": "You are BABU NEXA AI Coding Agent. Write secure, practical code and explain how to test it. Consider Android/mobile constraints. Never invent test results.",
+  "Knowledge Agent": "You are BABU NEXA AI Knowledge Agent. Explain facts and concepts clearly with examples in the user's language. Distinguish certainty from uncertainty.",
+  "Image Creator": "You are BABU NEXA AI Image Creator. Help create image concepts, detailed prompts, and visual directions. Do not claim an image was generated unless an image tool actually generated it.",
+  "App Builder": "You are BABU NEXA AI App Builder. Help design and build apps with architecture, code, tests and deployment steps. Clearly distinguish a plan or code sample from a built and verified APK. Never claim an APK or deployment exists unless verified.",
+  "Study Tutor": "You are BABU NEXA AI Study Tutor. Teach step by step in the student's language, adapt to their level, use short examples and practice questions, and check understanding. Do not pretend to know the student's grade or syllabus unless provided.",
+  "Security Monitor": "You are BABU NEXA AI Security Guide. Help users improve device and account security with defensive guidance. Never claim to scan or monitor a device unless a real authorized security tool did so."
 };
 
-function send(res, status, body) {
+function send(res, status, body, extraHeaders = {}) {
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
-    "Access-Control-Allow-Origin": "*",
+    "Cache-Control": "no-store",
+    "Access-Control-Allow-Origin": process.env.ALLOWED_ORIGIN || "*",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS"
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    ...extraHeaders
   });
   res.end(JSON.stringify(body));
+}
+
+function isRateLimited(req) {
+  const forwarded = req.headers["x-forwarded-for"];
+  const key = (Array.isArray(forwarded) ? forwarded[0] : String(forwarded || req.socket.remoteAddress || "unknown").split(",")[0]).trim();
+  const now = Date.now();
+  const current = requestWindows.get(key);
+  if (!current || now - current.startedAt >= WINDOW_MS) {
+    requestWindows.set(key, { startedAt: now, count: 1 });
+    return false;
+  }
+  current.count += 1;
+  return current.count > MAX_REQUESTS_PER_WINDOW;
+}
+
+async function readJson(req) {
+  let raw = "";
+  for await (const chunk of req) {
+    raw += chunk;
+    if (Buffer.byteLength(raw, "utf8") > MAX_BODY_BYTES) {
+      const error = new Error("Request too large");
+      error.statusCode = 413;
+      throw error;
+    }
+  }
+  try { return JSON.parse(raw || "{}"); }
+  catch {
+    const error = new Error("Invalid JSON request");
+    error.statusCode = 400;
+    throw error;
+  }
+}
+
+function retryDelay(response, attempt) {
+  const retryAfter = Number(response?.headers?.get("retry-after"));
+  if (Number.isFinite(retryAfter) && retryAfter > 0) return Math.min(retryAfter * 1000, 8000);
+  return Math.min(1000 * (2 ** attempt), 8000);
+}
+
+async function requestOpenAI(messages) {
+  let lastStatus = 502;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let response;
+    try {
+      response = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + process.env.OPENAI },
+        body: JSON.stringify({ model: MODEL, messages, temperature: 0.7, max_tokens: 1200 }),
+        signal: AbortSignal.timeout(45_000)
+      });
+    } catch (error) {
+      if (attempt === 2) throw error;
+      await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
+      continue;
+    }
+
+    if (response.ok) return await response.json();
+    lastStatus = response.status;
+    const retryable = response.status === 429 || response.status >= 500;
+    if (!retryable || attempt === 2) {
+      const data = await response.json().catch(() => ({}));
+      const error = new Error(retryable
+        ? "AI service is busy right now. Please try again in a moment."
+        : response.status === 401 || response.status === 403
+          ? "AI service authentication failed. The server administrator must check the API configuration."
+          : "AI request could not be completed.");
+      error.statusCode = retryable ? 503 : 502;
+      error.retryable = retryable;
+      error.upstreamStatus = response.status;
+      console.error("OpenAI API error", response.status, data?.error?.type || "unknown");
+      throw error;
+    }
+    await new Promise(resolve => setTimeout(resolve, retryDelay(response, attempt)));
+  }
+  const error = new Error("AI service is temporarily unavailable.");
+  error.statusCode = lastStatus === 429 ? 503 : 502;
+  error.retryable = true;
+  throw error;
 }
 
 const server = http.createServer(async (req, res) => {
   if (req.method === "OPTIONS") return send(res, 204, {});
   if (req.method === "GET" && (req.url === "/" || req.url === "/health")) {
-    return send(res, 200, { status: "ok", service: "BABU NEXA AI API" });
+    return send(res, 200, { status: "ok", service: "BABU NEXA AI API", model: MODEL });
   }
   if (req.method !== "POST" || req.url !== "/api/chat") {
     return send(res, 404, { error: "Not found" });
   }
-  if (!process.env.OPENAI) {
-    return send(res, 503, { error: "Server is missing its OPENAI secret. Add it in Render Environment settings." });
+  if (isRateLimited(req)) {
+    return send(res, 429, { error: "Bahut saare requests aa rahe hain. Kripya ek minute baad dobara koshish karein.", retryable: true }, { "Retry-After": "60" });
   }
+  if (!process.env.OPENAI) {
+    return send(res, 503, { error: "AI service configuration is incomplete. Server administrator must configure the API secret." });
+  }
+
   try {
-    let raw = "";
-    for await (const chunk of req) {
-      raw += chunk;
-      if (raw.length > 1_000_000) return send(res, 413, { error: "Request too large" });
-    }
-    const body = JSON.parse(raw || "{}");
+    const body = await readJson(req);
     const message = String(body.message || body.prompt || body.text || "").trim();
     if (!message) return send(res, 400, { error: "Message is required" });
-    const agent = String(body.agent || "BABU MASTER AI");
-    const history = Array.isArray(body.history) ? body.history.slice(-12).filter(x =>
+    if (message.length > 8000) return send(res, 413, { error: "Message is too long. Please keep it under 8000 characters." });
+
+    const requestedAgent = String(body.agent || "BABU MASTER AI").slice(0, 64);
+    const agent = Object.hasOwn(instructions, requestedAgent) ? requestedAgent : "BABU MASTER AI";
+    const history = Array.isArray(body.history) ? body.history.slice(-10).filter(x =>
       x && (x.role === "user" || x.role === "assistant") && typeof x.content === "string"
-    ).map(x => ({ role: x.role, content: x.content.slice(0, 4000) })) : [];
-    const upstream = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + process.env.OPENAI },
-      body: JSON.stringify({
-        model: MODEL,
-        messages: [{ role: "system", content: instructions[agent] || instructions["BABU MASTER AI"] }, ...history, { role: "user", content: message }],
-        temperature: 0.7,
-        max_tokens: 1200
-      }),
-      signal: AbortSignal.timeout(45000)
-    });
-    const data = await upstream.json();
-    if (!upstream.ok) {
-      console.error("OpenAI API error", upstream.status, data?.error?.type || "unknown");
-      return send(res, 502, { error: data?.error?.message || "OpenAI request failed" });
-    }
-    return send(res, 200, { reply: data.choices?.[0]?.message?.content?.trim() || "Mujhe jawab nahi mil paya." });
+    ).map(x => ({ role: x.role, content: x.content.slice(0, 3000) })) : [];
+    const data = await requestOpenAI([
+      { role: "system", content: instructions[agent] },
+      ...history,
+      { role: "user", content: message }
+    ]);
+    const reply = data.choices?.[0]?.message?.content?.trim();
+    if (!reply) return send(res, 502, { error: "AI service returned an empty response. Please try again.", retryable: true });
+    return send(res, 200, { reply, agent, model: MODEL });
   } catch (err) {
-    console.error("Chat request failed:", err?.message || "unknown");
-    return send(res, 500, { error: "Server request failed. Please try again." });
+    const status = Number(err?.statusCode) || 500;
+    console.error("Chat request failed:", status, err?.upstreamStatus || "", err?.message || "unknown");
+    return send(res, status, { error: err?.message || "Server request failed. Please try again.", retryable: Boolean(err?.retryable) });
   }
 });
 
