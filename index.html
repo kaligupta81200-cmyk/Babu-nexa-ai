@@ -129,7 +129,10 @@ footer{text-align:center;padding:25px;color:#999}
 
 <script>
 let currentAgent="BABU MASTER AI";
-const BABU_API="https://babu-nexa-ai-api.onrender.com/api/chat";
+const BABU_API="/api/chat";
+const HISTORY_KEY="babu_nexa_history_v1";
+let chatHistory=[];
+try{chatHistory=JSON.parse(localStorage.getItem(HISTORY_KEY)||"[]");if(!Array.isArray(chatHistory))chatHistory=[];}catch{chatHistory=[];}
 let lastReply="Namaste! Main aapki madad ke liye hoon.";
 
 function selectAgent(name){
@@ -161,12 +164,15 @@ async function sendMessage(){
   const response=await fetch(BABU_API,{
    method:"POST",
    headers:{"Content-Type":"application/json"},
-   body:JSON.stringify({message:q,agent:currentAgent})
+   body:JSON.stringify({message:q,agent:currentAgent,history:chatHistory.slice(-10),memory:"Conversation context is stored locally on this device."})
   });
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||"AI service se jawab nahi mila.");
   lastReply=data.reply||"Mujhe jawab nahi mil paya.";
   pending.textContent="BABU NEXA AI: "+lastReply;
+  chatHistory.push({role:"user",content:q},{role:"assistant",content:lastReply});
+  chatHistory=chatHistory.slice(-20);
+  try{localStorage.setItem(HISTORY_KEY,JSON.stringify(chatHistory));}catch{}
  }catch(error){
   lastReply="Maaf kijiye, AI se connection nahi ho paya. "+error.message;
   pending.textContent="BABU NEXA AI: "+lastReply;
