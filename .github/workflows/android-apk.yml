@@ -30,8 +30,13 @@ jobs:
         run: |
           node --input-type=module -e '
           const base = "https://babu-nexa-ai-api.onrender.com";
-          const health = await fetch(base + "/health");
-          if (!health.ok) throw new Error("Backend health check failed: " + health.status);
+          let health; let lastHealthError;
+          for (let attempt = 0; attempt < 8; attempt++) {
+            try { health = await fetch(base + "/health", { signal: AbortSignal.timeout(12000) }); if (health.ok) break; lastHealthError = new Error("HTTP " + health.status); }
+            catch (error) { lastHealthError = error; }
+            await new Promise(resolve => setTimeout(resolve, 8000));
+          }
+          if (!health?.ok) throw new Error("Backend health check failed after retries: " + (lastHealthError?.message || health?.status));
           const image = await fetch(base + "/api/image", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
           if (image.status !== 400) throw new Error("Image endpoint route check failed: " + image.status);
           const live = await fetch(base + "/api/live-token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ agent: "Voice Assistant" }) });
