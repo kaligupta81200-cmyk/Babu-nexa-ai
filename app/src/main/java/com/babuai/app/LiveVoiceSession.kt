@@ -18,6 +18,7 @@ class LiveVoiceSession(private val token: String, private val listener: Listener
     interface Listener {
         fun onReady()
         fun onTranscript(text: String, fromUser: Boolean)
+        fun onTurnComplete()
         fun onError(message: String)
         fun onClosed()
     }
@@ -56,6 +57,7 @@ class LiveVoiceSession(private val token: String, private val listener: Listener
                         if (inputText.isNotBlank()) listener.onTranscript(inputText, true)
                         val outputText = content.optJSONObject("outputTranscription")?.optString("text").orEmpty()
                         if (outputText.isNotBlank()) listener.onTranscript(outputText, false)
+                        if (content.optBoolean("turnComplete", false)) listener.onTurnComplete()
                         val parts = content.optJSONObject("modelTurn")?.optJSONArray("parts")
                         if (parts != null) for (i in 0 until parts.length()) {
                             val inline = parts.optJSONObject(i)?.optJSONObject("inlineData")
