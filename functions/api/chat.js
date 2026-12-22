@@ -40,8 +40,9 @@ function retryDelay(response, attempt) {
 }
 
 export async function onRequestPost({ request, env }) {
-  if (!env.OPENAI) {
-    return jsonError("AI service configuration is incomplete. Server administrator must configure the API secret.", 503);
+  const provider = env.OPENAI ? "openai" : (env.GEMINI_API_KEY ? "gemini" : "");
+  if (!provider) {
+    return jsonError("AI service configuration is incomplete. Add OPENAI or GEMINI_API_KEY as a server secret.", 503);
   }
 
   let body;
@@ -74,12 +75,30 @@ export async function onRequestPost({ request, env }) {
   for (let attempt = 0; attempt < 3; attempt++) {
     let response;
     try {
-      response = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + env.OPENAI },
-        body: JSON.stringify({ model: env.OPENAI_MODEL || "gpt-4o-mini", messages, temperature: 0.7, max_tokens: agent === "App Builder" || agent === "Coding Agent" ? 2500 : 1200 }),
-        signal: AbortSignal.timeout(45000)
-      });
+      if (provider === "openai") {
+        response = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": "Bearer " + env.OPENAI },
+          body: JSON.stringify({ model: env.OPENAI_MODEL || "gpt-4o-mini", messages, temperature: 0.7, max_tokens: agent === "App Builder" || agent === "Coding Agent" ? 2500 : 1200 }),
+          signal: AbortSignal.timeout(45000)
+        });
+      } else {
+        const contents = messages.filter(item => item.role !== "system").map(item => ({
+          role: item.role === "assistant" ? "model" : "user",
+          parts: [{ text: item.content }]
+        }));
+        const systemInstruction = messages.find(item => item.role === "system")?.content || "";
+        response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + (env.GEMINI_MODEL || "gemini-2.5-flash") + ":generateContent?key=" + encodeURIComponent(env.GEMINI_API_KEY), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemInstruction }] },
+            contents,
+            generationConfig: { temperature: 0.7, maxOutputTokens: agent === "App Builder" || agent === "Coding Agent" ? 2500 : 1200 }
+          }),
+          signal: AbortSignal.timeout(45000)
+        });
+      };
     } catch {
       if (attempt === 2) return jsonError("AI service is temporarily unavailable. Please try again.", 503, true);
       await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
@@ -88,9 +107,9 @@ export async function onRequestPost({ request, env }) {
 
     if (response.ok) {
       const data = await response.json().catch(() => null);
-      const reply = data?.choices?.[0]?.message?.content?.trim();
+      const reply = provider === "openai" ? data?.choices?.[0]?.message?.content?.trim() : data?.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("").trim();
       if (!reply) return jsonError("AI service returned an empty response. Please try again.", 502, true);
-      return Response.json({ reply, agent, model: env.OPENAI_MODEL || "gpt-4o-mini" });
+      return Response.json({ reply, agent, provider, model: provider === "openai" ? (env.OPENAI_MODEL || "gpt-4o-mini") : (env.GEMINI_MODEL || "gemini-2.5-flash") });
     }
 
     const retryable = response.status === 429 || response.status >= 500;
