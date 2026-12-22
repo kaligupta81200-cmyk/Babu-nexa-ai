@@ -46,6 +46,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var handsFreeButton: Button
     private var liveVoice: LiveVoiceSession? = null
     private lateinit var liveVoiceButton: Button
+    private val liveUserBuffer = StringBuilder()
+    private val liveAssistantBuffer = StringBuilder()
     private val handler = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("babu_settings", MODE_PRIVATE) }
     private val backend get() = prefs.getString("backend_url", "https://babu-nexa-ai-api.onrender.com/api/chat")?.trim().orEmpty()
@@ -249,7 +251,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     try {
                         liveVoice = LiveVoiceSession(token, object : LiveVoiceSession.Listener {
                             override fun onReady() { runOnUiThread { liveVoiceButton.isEnabled = true; liveVoiceButton.text = "■ Stop Live Voice"; say("Live voice connected. Ab Hindi mein baat kijiye.") } }
-                            override fun onTranscript(text: String, fromUser: Boolean) { runOnUiThread { say(text, fromUser) } }
+                            override fun onTranscript(text: String, fromUser: Boolean) { runOnUiThread { if (fromUser) liveUserBuffer.append(text) else liveAssistantBuffer.append(text); say(text, fromUser) } }
+                            override fun onTurnComplete() { runOnUiThread { val userText=liveUserBuffer.toString().trim(); val assistantText=liveAssistantBuffer.toString().trim(); if(userText.isNotBlank() && assistantText.isNotBlank()) saveTurn(userText,assistantText); liveUserBuffer.clear(); liveAssistantBuffer.clear() } }
                             override fun onError(message: String) { runOnUiThread { say("Live voice error: $message"); liveVoiceButton.isEnabled = true; liveVoiceButton.text = "▶ Live Voice (Beta)"; liveVoice = null } }
                             override fun onClosed() { runOnUiThread { liveVoiceButton.isEnabled = true; liveVoiceButton.text = "▶ Live Voice (Beta)"; liveVoice = null } }
                         })
