@@ -67,10 +67,12 @@ class BabuAvatarView(context: Context) : View(context) {
         // Eyes and brows
         paint.color = 0xFF54343A.toInt()
         canvas.drawRoundRect(-29f, -22f, -9f, -19f, 2f, 2f, paint)
-        canvas.drawRoundRect(9f, -19f, 29f, -22f, 2f, 2f, paint)
+        canvas.drawRoundRect(9f, -22f, 29f, -19f, 2f, 2f, paint)
         paint.color = 0xFF2B1D25.toInt()
-        canvas.drawOval(-27f, -12f * blink - 7f, -12f, -12f + 5f * blink, paint)
-        canvas.drawOval(12f, -12f * blink - 7f, 27f, -12f + 5f * blink, paint)
+        val eyeTop = -19f
+        val eyeBottom = eyeTop + 12f * blink
+        canvas.drawOval(-27f, eyeTop, -12f, eyeBottom, paint)
+        canvas.drawOval(12f, eyeTop, 27f, eyeBottom, paint)
         paint.color = Color.WHITE
         canvas.drawCircle(-20f, -15f, 2f * blink, paint)
         canvas.drawCircle(19f, -15f, 2f * blink, paint)
