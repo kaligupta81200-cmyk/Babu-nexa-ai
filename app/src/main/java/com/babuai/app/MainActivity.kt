@@ -46,6 +46,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var handsFreeButton: Button
     private var liveVoice: LiveVoiceSession? = null
     private lateinit var liveVoiceButton: Button
+    private lateinit var avatarView: BabuAvatarView
     private val liveUserBuffer = StringBuilder()
     private val liveAssistantBuffer = StringBuilder()
     private val handler = Handler(Looper.getMainLooper())
@@ -59,6 +60,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val root = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(16,16,16,12); setBackgroundColor(0xFF111827.toInt()) }
         root.addView(TextView(this).apply { text="✦ BABU NEXA AI"; textSize=25f; setTextColor(-1); setPadding(4,12,4,12) })
         root.addView(TextView(this).apply { text="Hindi AI saathi • Master AI + specialist agents"; setTextColor(0xFFB9C5D8.toInt()); textSize=14f })
+        avatarView = BabuAvatarView(this)
+        root.addView(avatarView, LinearLayout.LayoutParams(-1, (170 * resources.displayMetrics.density).toInt()))
         root.addView(Button(this).apply { text="⚙ AI Server Settings"; styleButton(this); setOnClickListener { serverSettings() } })
         root.addView(Button(this).apply { text="🎙 BABU Voice Settings"; styleButton(this); setOnClickListener { voiceSettings() } })
         liveVoiceButton=Button(this).apply { text="▶ Live Voice (Beta)"; styleButton(this,true); setOnClickListener { toggleLiveVoice() } }
@@ -225,7 +228,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
     private fun toggleLiveVoice() {
         if (handsFree) stopHandsFree()
-        if (liveVoice != null) { liveVoice?.stop(); liveVoice = null; liveVoiceButton.text = "▶ Live Voice (Beta)"; toast("Live voice band ho gaya"); return }
+        if (liveVoice != null) { liveVoice?.stop(); liveVoice = null; avatarView.setSpeaking(false); avatarView.setListening(false); liveVoiceButton.text = "▶ Live Voice (Beta)"; toast("Live voice band ho gaya"); return }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 46); return
         }
@@ -250,11 +253,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 runOnUiThread {
                     try {
                         liveVoice = LiveVoiceSession(token, object : LiveVoiceSession.Listener {
-                            override fun onReady() { runOnUiThread { liveVoiceButton.isEnabled = true; liveVoiceButton.text = "■ Stop Live Voice"; say("Live voice connected. Ab Hindi mein baat kijiye.") } }
-                            override fun onTranscript(text: String, fromUser: Boolean) { runOnUiThread { if (fromUser) liveUserBuffer.append(text) else liveAssistantBuffer.append(text); say(text, fromUser) } }
-                            override fun onTurnComplete() { runOnUiThread { val userText=liveUserBuffer.toString().trim(); val assistantText=liveAssistantBuffer.toString().trim(); if(userText.isNotBlank() && assistantText.isNotBlank()) saveTurn(userText,assistantText); liveUserBuffer.clear(); liveAssistantBuffer.clear() } }
-                            override fun onError(message: String) { runOnUiThread { say("Live voice error: $message"); liveVoiceButton.isEnabled = true; liveVoiceButton.text = "▶ Live Voice (Beta)"; liveVoice = null } }
-                            override fun onClosed() { runOnUiThread { liveVoiceButton.isEnabled = true; liveVoiceButton.text = "▶ Live Voice (Beta)"; liveVoice = null } }
+                            override fun onReady() { runOnUiThread { avatarView.setListening(true); liveVoiceButton.isEnabled = true; liveVoiceButton.text = "■ Stop Live Voice"; say("Live voice connected. Ab Hindi mein baat kijiye.") } }
+                            override fun onTranscript(text: String, fromUser: Boolean) { runOnUiThread { if (fromUser) liveUserBuffer.append(text) else { liveAssistantBuffer.append(text); avatarView.setSpeaking(true) }; say(text, fromUser) } }
+                            override fun onTurnComplete() { runOnUiThread { avatarView.setSpeaking(false); val userText=liveUserBuffer.toString().trim(); val assistantText=liveAssistantBuffer.toString().trim(); if(userText.isNotBlank() && assistantText.isNotBlank()) saveTurn(userText,assistantText); liveUserBuffer.clear(); liveAssistantBuffer.clear() } }
+                            override fun onError(message: String) { runOnUiThread { avatarView.setSpeaking(false); avatarView.setListening(false); say("Live voice error: $message"); liveVoiceButton.isEnabled = true; liveVoiceButton.text = "▶ Live Voice (Beta)"; liveVoice = null } }
+                            override fun onClosed() { runOnUiThread { avatarView.setSpeaking(false); avatarView.setListening(false); liveVoiceButton.isEnabled = true; liveVoiceButton.text = "▶ Live Voice (Beta)"; liveVoice = null } }
                         })
                         liveVoice?.start()
                     } catch (e: Exception) {
