@@ -37,6 +37,16 @@ jobs:
             await new Promise(resolve => setTimeout(resolve, 8000));
           }
           if (!health?.ok) throw new Error("Backend health check failed after retries: " + (lastHealthError?.message || health?.status));
+          const chat = await fetch(base + "/api/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ message: "Reply with exactly OK.", agent: "Personal Assistant", history: [], memory: "" }),
+            signal: AbortSignal.timeout(70000)
+          });
+          const chatBody = await chat.json().catch(() => ({}));
+          if (!chat.ok || typeof chatBody.reply !== "string" || !chatBody.reply.trim()) {
+            throw new Error("AI chat endpoint check failed: HTTP " + chat.status + " " + (chatBody.error || "empty reply"));
+          }
           const image = await fetch(base + "/api/image", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
           if (image.status !== 400) throw new Error("Image endpoint route check failed: " + image.status);
           const live = await fetch(base + "/api/live-token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ agent: "Voice Assistant" }) });
@@ -57,7 +67,7 @@ jobs:
             ws.on("error", error => finish(reject, new Error("Gemini Live WebSocket handshake failed: " + error.message)));
             ws.on("close", (code, reason) => { if (!settled) finish(reject, new Error("Gemini Live closed before setupComplete: " + code + " " + reason.toString())); });
           });
-          console.log("Backend health, image route, Gemini Live token, and Live WebSocket setup checks passed.");
+          console.log("Backend health, AI chat reply, image route, Gemini Live token, and Live WebSocket setup checks passed.");
           '
       - name: Build debug APK
         shell: bash
