@@ -103,8 +103,9 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
         }
         override fun onResults(results: android.os.Bundle?) {
             val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-            val lower = spoken.lowercase(Locale.ROOT)
-            val wakeWords = listOf("hey babu", "हे बाबू", "हाय बाबू", "ए बाबू")
+            val lower = spoken.lowercase(Locale.ROOT).replace("  ", " ").trim()
+            // Hindi speech engines often transcribe the English wake phrase phonetically.
+            val wakeWords = listOf("hey babu", "heyबाबू", "हे बाबू", "हेबाबू", "है बाबू", "हाय बाबू", "ए बाबू")
             val wake = wakeWords.firstOrNull { lower.contains(it) }
             if (wake != null) {
                 val index = lower.indexOf(wake)
@@ -150,7 +151,9 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Hey Babu ya हे बाबू boliye")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
         }
         try {
