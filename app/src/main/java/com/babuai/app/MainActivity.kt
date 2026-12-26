@@ -304,9 +304,40 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if(::handsFreeButton.isInitialized) handsFreeButton.text="▶ Hands-free ON"
         say("Hands-free band kar diya.")
     }
-    private fun listen() { if(checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 41); return }; try { startActivityForResult(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); putExtra(RecognizerIntent.EXTRA_LANGUAGE,"hi-IN") },41) } catch(e:Exception){toast("Voice input available nahi hai")} }
+    private fun listen() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 41)
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            toast("Phone mein speech recognition service nahi mili. Google app/Speech Services update karein.")
+            return
+        }
+        try {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "BABU ko apna sawaal boliye")
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            }
+            startActivityForResult(intent, 41)
+        } catch (e: Exception) {
+            toast("Mic start nahi hua: " + (e.message ?: "Speech service check karein"))
+        }
+    }
     @Deprecated("legacy callback")
-    override fun onActivityResult(r:Int, code:Int, data:Intent?) { super.onActivityResult(r,code,data); if(r==41 && code==RESULT_OK) data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let{ask(it)} }
+    override fun onActivityResult(r: Int, code: Int, data: Intent?) {
+        super.onActivityResult(r, code, data)
+        if (r != 41) return
+        if (code == RESULT_OK) {
+            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
+            if (spoken.isNotBlank()) ask(spoken) else toast("Awaaz samajh nahi aayi. Dobara mic dabayein.")
+        } else {
+            toast("Voice input cancel ya fail hua. Mic permission aur Google Speech Services check karein.")
+        }
+    }
     override fun onRequestPermissionsResult(requestCode:Int, permissions:Array<out String>, grantResults:IntArray) { super.onRequestPermissionsResult(requestCode,permissions,grantResults); if(grantResults.isNotEmpty() && grantResults[0]==PackageManager.PERMISSION_GRANTED) {
         if(requestCode==46) toggleLiveVoice()
         if(requestCode==43) startHandsFree()
