@@ -227,7 +227,11 @@ const server = http.createServer(async (req, res) => {
         "Study Tutor": "Callirrhoe", "Trading Tutor": "Rasalgethi",
         "Security Monitor": "Orus", "BABU MASTER AI": "Aoede"
       };
-      const voiceName = voiceByAgent[speakAgent] || "Aoede";
+      const requestedVoice = String(body.voiceGender || "female").toLowerCase();
+      const genderVoice = requestedVoice === "male" ? "Charon" : "Aoede";
+      const voiceName = requestedVoice === "male" || requestedVoice === "female"
+        ? genderVoice
+        : (voiceByAgent[speakAgent] || "Aoede");
       const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
