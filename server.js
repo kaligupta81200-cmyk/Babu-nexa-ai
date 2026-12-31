@@ -143,7 +143,7 @@ const COUNCIL_AGENTS = [
 
 function shouldRunAgentCouncil(message) {
   const text = String(message || "").toLowerCase();
-  return /\\b(all six agents|all agents|six agents|6 agents|multi.?agent|agent council|team of agents)\\b|सभी एजेंट|सारे एजेंट|छह एजेंट|6 एजेंट|मल्टी एजेंट|टीम के एजेंट/.test(text);
+  return /\\b(all six agents|all agents|six agents|6 agents|multi.?agent|agent council|team of agents|sabhi\\s*(?:6|chhe)?\\s*agents?|saare\\s*(?:6|chhe)?\\s*agents?)\\b|सभी एजेंट|सारे एजेंट|छह एजेंट|6 एजेंट|मल्टी एजेंट|टीम के एजेंट/.test(text);
 }
 
 function responseText(data) {
