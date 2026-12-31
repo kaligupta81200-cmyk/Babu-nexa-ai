@@ -581,16 +581,65 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     } }
     private fun speakAndResume(text:String, utteranceId:String) {
         processingRequest = true
+        if (text.isBlank()) { processingRequest = false; return }
+        thread {
+            var connection: HttpURLConnection? = null
+            try {
+                val speakUrl = backend.removeSuffix("/api/chat") + "/api/speak"
+                connection = (URL(speakUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"; connectTimeout = 12000; readTimeout = 65000
+                    doOutput = true; setRequestProperty("Content-Type", "application/json")
+                }
+                val payload = JSONObject().put("text", text).put("agent", agent)
+                connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val body = (if (code in 200..299) connection.inputStream else connection.errorStream).bufferedReader().use { it.readText() }
+                if (code !in 200..299) error("Natural voice service unavailable (HTTP $code)")
+                val audio = Base64.decode(JSONObject(body).optString("audio_base64"), Base64.DEFAULT)
+                if (audio.isEmpty()) error("Natural voice returned empty audio.")
+                val wav = pcmToWav(audio, 24000, 1, 16)
+                val audioFile = java.io.File(cacheDir, "babu_voice_$utteranceId.wav")
+                audioFile.writeBytes(wav)
+                runOnUiThread {
+                    try {
+                        val player = android.media.MediaPlayer()
+                        player.setDataSource(audioFile.absolutePath)
+                        player.setOnCompletionListener { it.release(); audioFile.delete(); processingRequest = false }
+                        player.setOnErrorListener { mp, _, _ -> mp.release(); audioFile.delete(); processingRequest = false; fallbackPhoneVoice(text, utteranceId); true }
+                        player.prepare()
+                        player.start()
+                    } catch (e: Exception) {
+                        audioFile.delete()
+                        fallbackPhoneVoice(text, utteranceId)
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { fallbackPhoneVoice(text, utteranceId) }
+            } finally { connection?.disconnect() }
+        }
+    }
+    private fun pcmToWav(pcm: ByteArray, sampleRate: Int, channels: Int, bitsPerSample: Int): ByteArray {
+        val byteRate = sampleRate * channels * bitsPerSample / 8
+        val out = java.io.ByteArrayOutputStream()
+        val header = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        header.put("RIFF".toByteArray(Charsets.US_ASCII)); header.putInt(36 + pcm.size)
+        header.put("WAVE".toByteArray(Charsets.US_ASCII)); header.put("fmt ".toByteArray(Charsets.US_ASCII))
+        header.putInt(16); header.putShort(1); header.putShort(channels.toShort())
+        header.putInt(sampleRate); header.putInt(byteRate); header.putShort((channels * bitsPerSample / 8).toShort())
+        header.putShort(bitsPerSample.toShort()); header.put("data".toByteArray(Charsets.US_ASCII)); header.putInt(pcm.size)
+        out.write(header.array()); out.write(pcm); return out.toByteArray()
+    }
+    private fun fallbackPhoneVoice(text:String, utteranceId:String) {
+        if (!ttsReady || tts == null) { processingRequest = false; toast("Natural voice service unavailable and phone TTS is not ready."); return }
+        applyAgentVoice()
         tts?.setOnUtteranceProgressListener(object: UtteranceProgressListener() {
             override fun onStart(id:String?) {}
-            override fun onDone(id:String?) { runOnUiThread { processingRequest=false;  } }
+            override fun onDone(id:String?) { runOnUiThread { processingRequest = false } }
             @Deprecated("legacy callback")
-            override fun onError(id:String?) { runOnUiThread { processingRequest=false;  } }
+            override fun onError(id:String?) { runOnUiThread { processingRequest = false } }
         })
-        if (!ttsReady || tts == null) { processingRequest=false; toast("Phone ki Hindi Text-to-Speech voice ready nahi hai. Google Speech Services mein Hindi voice install karein."); return }
-        applyAgentVoice()
-        val result=tts?.speak(text,TextToSpeech.QUEUE_FLUSH,null,utteranceId)
-        if(result==TextToSpeech.ERROR) { processingRequest=false; toast("Voice play nahi hui. Phone ka media volume aur TTS settings check karein.") }
+        val result = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        if (result == TextToSpeech.ERROR) { processingRequest = false; toast("Voice play nahi hui. Media volume check karein.") }
     }
     private fun voiceSettings() {
         val pitch = SeekBar(this).apply { max = 100; progress = ((prefs.getFloat("tts_pitch", 1.12f) - 0.5f) * 100).toInt().coerceIn(0, 100) }
