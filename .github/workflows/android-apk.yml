@@ -54,13 +54,12 @@ jobs:
             signal: AbortSignal.timeout(180000)
           });
           const councilBody = await council.json().catch(() => ({}));
-          if (council.ok && typeof councilBody.reply === "string" && councilBody.reply.trim() &&
-              councilBody.orchestration === "six-specialist-council" &&
-              Array.isArray(councilBody.agents) && councilBody.agents.length === 6) {
-            console.log("Six-agent council orchestration check passed.");
-          } else {
-            console.warn("Six-agent council check not run: the currently live Render deployment does not yet expose the new council response. This is a deployment gap, not a passing test.");
+          if (!council.ok || typeof councilBody.reply !== "string" || !councilBody.reply.trim() ||
+              councilBody.orchestration !== "six-specialist-council" ||
+              !Array.isArray(councilBody.agents) || councilBody.agents.length !== 6) {
+            throw new Error("Six-agent council test failed: HTTP " + council.status + " " + (councilBody.error || "invalid council response"));
           }
+          console.log("Six-agent council orchestration check passed.");
           const image = await fetch(base + "/api/image", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
           if (image.status !== 400) throw new Error("Image endpoint route check failed: " + image.status);
           const live = await fetch(base + "/api/live-token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ agent: "Voice Assistant" }) });
