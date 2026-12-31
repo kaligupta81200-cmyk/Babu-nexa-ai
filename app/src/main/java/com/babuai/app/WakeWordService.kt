@@ -39,6 +39,7 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
     private var busy = false
     private var waitingForCommand = false
     private var retryAttempt = 0
+    private var listening = false
 
     override fun onCreate() {
         super.onCreate()
@@ -93,27 +94,33 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
     }
 
     private val listener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: android.os.Bundle?) { retryAttempt = 0 }
+        override fun onReadyForSpeech(params: android.os.Bundle?) { listening = true; retryAttempt = 0 }
         override fun onBeginningOfSpeech() {}
         override fun onRmsChanged(rmsdB: Float) {}
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {}
         override fun onError(error: Int) {
+            listening = false
             scheduleListeningRetry()
         }
         override fun onResults(results: android.os.Bundle?) {
-            val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-            val lower = spoken.lowercase(Locale.ROOT).replace("  ", " ").trim()
-            // Hindi speech engines often transcribe the English wake phrase phonetically.
-            val wakeWords = listOf("hey babu", "heyबाबू", "हे बाबू", "हेबाबू", "है बाबू", "हाय बाबू", "ए बाबू")
-            val wake = wakeWords.firstOrNull { lower.contains(it) }
+            listening = false
+            val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
+            val normalized = spoken.lowercase(Locale.ROOT)
+                .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+            // Google Hindi/English recognizers may transcribe "Hey Babu" in several ways.
+            val wakeWords = listOf(
+                "hey babu", "heyबाबू", "हे बाबू", "हेबाबू", "हे बाबु", "हेबाबु",
+                "है बाबू", "हैबाबू", "हाय बाबू", "हायबाबू", "ए बाबू", "एबाबू"
+            )
+            val wake = wakeWords.firstOrNull { normalized.startsWith(it) || normalized.contains(" $it") }
             if (wake != null) {
-                val index = lower.indexOf(wake)
-                val command = spoken.substring((index + wake.length).coerceAtMost(spoken.length)).trim()
+                val command = normalized.substringAfter(wake, "").trim()
                 if (command.isNotBlank()) {
                     waitingForCommand = false
-                    val commandLower = command.lowercase(Locale.ROOT)
-                    if (commandLower.contains("stop listening") || commandLower.contains("band ho ja") || commandLower.contains("बंद हो जा")) {
+                    if (isStopCommand(command)) {
                         prefs.edit().putBoolean("hands_free_enabled", false).apply()
                         stopSelf()
                     } else {
@@ -121,15 +128,17 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
                     }
                 } else {
                     waitingForCommand = true
-                    speak("Ji boliye")
+                    speak("Ji, boliye. Main sun rahi hoon.")
                 }
             } else if (waitingForCommand) {
                 waitingForCommand = false
-                if (lower.contains("stop listening") || lower.contains("band ho ja") || lower.contains("बंद हो जा")) {
+                if (isStopCommand(normalized)) {
                     prefs.edit().putBoolean("hands_free_enabled", false).apply()
                     stopSelf()
-                } else {
+                } else if (normalized.isNotBlank()) {
                     processCommand(spoken)
+                } else if (running && !busy) {
+                    handler.postDelayed({ startListening() }, 450)
                 }
             } else if (running && !busy) {
                 handler.postDelayed({ startListening() }, 450)
@@ -139,6 +148,8 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
         override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
     }
 
+    private fun isStopCommand(text: String): Boolean = text.contains("stop listening") || text.contains("band ho ja") || text.contains("बंद हो जा") || text.contains("सुनना बंद")
+
     private fun scheduleListeningRetry() {
         if (!running || busy) return
         val delay = (1000L shl retryAttempt.coerceAtMost(4)).coerceAtMost(15_000L)
@@ -147,7 +158,7 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun startListening() {
-        if (!running || busy) return
+        if (!running || busy || listening) return
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
@@ -157,8 +168,10 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
         }
         try {
+            listening = true
             recognizer?.startListening(intent)
         } catch (_: Exception) {
+            listening = false
             scheduleListeningRetry()
         }
     }
@@ -247,6 +260,7 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         running = false
+        listening = false
         busy = true
         handler.removeCallbacksAndMessages(null)
         try { recognizer?.stopListening(); recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}
