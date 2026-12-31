@@ -10,8 +10,8 @@ android {
         minSdk = 23
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
         buildConfigField("String", "BABU_BACKEND_URL", "\"https://babu-nexa-ai-api.onrender.com/api/chat\"")
     }
     compileOptions {
