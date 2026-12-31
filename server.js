@@ -220,18 +220,22 @@ const server = http.createServer(async (req, res) => {
       const text = String(body.text || "").trim().slice(0, 1800);
       if (!text) return send(res, 400, { error: "Speech text is required." });
       const speakAgent = String(body.agent || "BABU MASTER AI").slice(0, 64);
-      const voiceByAgent = {
-        "Personal Assistant": "Aoede", "Voice Assistant": "Kore",
-        "Coding Agent": "Charon", "Knowledge Agent": "Zephyr",
-        "Image Creator": "Leda", "App Builder": "Achird",
-        "Study Tutor": "Callirrhoe", "Trading Tutor": "Rasalgethi",
-        "Security Monitor": "Orus", "BABU MASTER AI": "Aoede"
+      // Each agent gets its own neural voice. Gender preference selects a
+      // distinct voice within that agent's profile instead of flattening all agents.
+      const voicesByAgent = {
+        "BABU MASTER AI": { female: "Aoede", male: "Charon" },
+        "Personal Assistant": { female: "Kore", male: "Fenrir" },
+        "Voice Assistant": { female: "Leda", male: "Orus" },
+        "Coding Agent": { female: "Autonoe", male: "Puck" },
+        "Knowledge Agent": { female: "Zephyr", male: "Rasalgethi" },
+        "Image Creator": { female: "Callirrhoe", male: "Achird" },
+        "App Builder": { female: "Despina", male: "Algenib" },
+        "Study Tutor": { female: "Erinome", male: "Enceladus" },
+        "Trading Tutor": { female: "Laomedeia", male: "Iapetus" },
+        "Security Monitor": { female: "Vindemiatrix", male: "Alnilam" }
       };
-      const requestedVoice = String(body.voiceGender || "female").toLowerCase();
-      const genderVoice = requestedVoice === "male" ? "Charon" : "Aoede";
-      const voiceName = requestedVoice === "male" || requestedVoice === "female"
-        ? genderVoice
-        : (voiceByAgent[speakAgent] || "Aoede");
+      const requestedVoice = String(body.voiceGender || "female").toLowerCase() === "male" ? "male" : "female";
+      const voiceName = (voicesByAgent[speakAgent] || voicesByAgent["BABU MASTER AI"])[requestedVoice];
       const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
@@ -256,22 +260,21 @@ const server = http.createServer(async (req, res) => {
       const liveAgent = String(body.agent || "BABU MASTER AI").slice(0, 64);
       const liveMemory = String(body.memory || "").trim().slice(0, 2500);
       const livePrompt = instructions[liveAgent] || instructions["BABU MASTER AI"];
-      // Give each of the six core specialists a distinct Gemini neural voice.
-      // These are native audio voices, not pitch-shifted copies of one TTS voice.
-      const liveVoiceByAgent = {
-        "Personal Assistant": "Aoede",
-        "Voice Assistant": "Kore",
-        "Coding Agent": "Charon",
-        "Knowledge Agent": "Zephyr",
-        "Image Creator": "Leda",
-        "App Builder": "Achird",
-        "Study Tutor": "Callirrhoe",
-        "Trading Tutor": "Rasalgethi",
-        "Security Monitor": "Orus",
-        "BABU MASTER AI": "Aoede"
+      // Keep each agent's identity distinct in Live Voice as well as chat TTS.
+      const liveVoicesByAgent = {
+        "BABU MASTER AI": { female: "Aoede", male: "Charon" },
+        "Personal Assistant": { female: "Kore", male: "Fenrir" },
+        "Voice Assistant": { female: "Leda", male: "Orus" },
+        "Coding Agent": { female: "Autonoe", male: "Puck" },
+        "Knowledge Agent": { female: "Zephyr", male: "Rasalgethi" },
+        "Image Creator": { female: "Callirrhoe", male: "Achird" },
+        "App Builder": { female: "Despina", male: "Algenib" },
+        "Study Tutor": { female: "Erinome", male: "Enceladus" },
+        "Trading Tutor": { female: "Laomedeia", male: "Iapetus" },
+        "Security Monitor": { female: "Vindemiatrix", male: "Alnilam" }
       };
-      const requestedGender = String(body.voiceGender || "female").toLowerCase();
-      const selectedVoice = requestedGender === "male" ? "Charon" : requestedGender === "female" ? "Aoede" : (liveVoiceByAgent[liveAgent] || "Aoede");
+      const requestedGender = String(body.voiceGender || "female").toLowerCase() === "male" ? "male" : "female";
+      const selectedVoice = (liveVoicesByAgent[liveAgent] || liveVoicesByAgent["BABU MASTER AI"])[requestedGender];
       const setup = {
         model: "models/gemini-2.5-flash-native-audio-latest",
         generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: selectedVoice } } } },
