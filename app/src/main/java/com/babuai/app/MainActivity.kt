@@ -94,6 +94,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(2, 8, 2, 0)
         })
         avatarView = BabuAvatarView(this)
+        avatarView.setProfile(agentProfile(agent))
         hero.addView(avatarView, LinearLayout.LayoutParams(-1, (145 * resources.displayMetrics.density).toInt()))
         root.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
         val settingsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -129,6 +130,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 styleButton(this, name == agent)
                 setOnClickListener {
                     agent = name
+                    avatarView.setProfile(agentProfile(name))
+                    applyAgentVoice()
                     prefs.edit().putString("selected_agent", name).apply()
                     toast("$name selected")
                 }
@@ -210,6 +213,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if(prefs.getBoolean("hands_free_enabled",false) && checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) {
             handler.postDelayed({ startHandsFree() },900)
         }
+    }
+    private fun agentProfile(name: String): Int = when (name) {
+        "Personal Assistant" -> 0
+        "Voice Assistant" -> 1
+        "Coding Agent" -> 2
+        "Knowledge Agent" -> 3
+        "Image Creator" -> 4
+        "App Builder" -> 5
+        else -> 0
+    }
+    private fun applyAgentVoice() {
+        val engine = tts ?: return
+        val profile = agentProfile(agent)
+        val voices = engine.voices?.filter { it.locale.language == "hi" }?.sortedBy { it.name }.orEmpty()
+        if (voices.size >= 6) engine.voice = voices[profile.coerceAtMost(voices.lastIndex)]
+        val pitches = floatArrayOf(1.08f, 0.88f, 0.98f, 1.16f, 1.24f, 0.93f)
+        val rates = floatArrayOf(0.96f, 1.04f, 0.92f, 0.90f, 1.02f, 0.97f)
+        engine.setPitch(pitches[profile])
+        engine.setSpeechRate(rates[profile])
     }
     private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
     private fun styleButton(button: Button, primary: Boolean = false) {
@@ -563,6 +585,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             override fun onError(id:String?) { runOnUiThread { processingRequest=false;  } }
         })
         if (!ttsReady || tts == null) { processingRequest=false; toast("Phone ki Hindi Text-to-Speech voice ready nahi hai. Google Speech Services mein Hindi voice install karein."); return }
+        applyAgentVoice()
         val result=tts?.speak(text,TextToSpeech.QUEUE_FLUSH,null,utteranceId)
         if(result==TextToSpeech.ERROR) { processingRequest=false; toast("Voice play nahi hui. Phone ka media volume aur TTS settings check karein.") }
     }
@@ -581,8 +604,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if(status==TextToSpeech.SUCCESS) {
             val languageResult = tts?.setLanguage(Locale("hi","IN")) ?: TextToSpeech.LANG_NOT_SUPPORTED
             ttsReady = languageResult != TextToSpeech.LANG_MISSING_DATA && languageResult != TextToSpeech.LANG_NOT_SUPPORTED
-            tts?.setPitch(prefs.getFloat("tts_pitch",1.12f))
-            tts?.setSpeechRate(prefs.getFloat("tts_rate",0.95f))
+            applyAgentVoice()
             if(!ttsReady) handler.post { toast("Hindi voice installed nahi hai. Google Speech Services mein Hindi voice download karein.") }
         } else {
             ttsReady = false
