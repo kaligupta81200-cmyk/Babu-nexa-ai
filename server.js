@@ -217,9 +217,24 @@ const server = http.createServer(async (req, res) => {
       const liveAgent = String(body.agent || "BABU MASTER AI").slice(0, 64);
       const liveMemory = String(body.memory || "").trim().slice(0, 2500);
       const livePrompt = instructions[liveAgent] || instructions["BABU MASTER AI"];
+      // Give each of the six core specialists a distinct Gemini neural voice.
+      // These are native audio voices, not pitch-shifted copies of one TTS voice.
+      const liveVoiceByAgent = {
+        "Personal Assistant": "Aoede",
+        "Voice Assistant": "Kore",
+        "Coding Agent": "Charon",
+        "Knowledge Agent": "Zephyr",
+        "Image Creator": "Leda",
+        "App Builder": "Achird",
+        "Study Tutor": "Callirrhoe",
+        "Trading Tutor": "Rasalgethi",
+        "Security Monitor": "Orus",
+        "BABU MASTER AI": "Aoede"
+      };
+      const selectedVoice = liveVoiceByAgent[liveAgent] || "Aoede";
       const setup = {
         model: "models/gemini-2.5-flash-native-audio-latest",
-        generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Aoede" } } } },
+        generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: selectedVoice } } } },
         systemInstruction: { parts: [{ text: "You are BABU NEXA AI. Active agent: " + liveAgent + ". " + livePrompt + " Speak natural Hindi/Hinglish, warm and concise. Match the user language. Never claim actions unless actually performed." + (liveMemory ? " User memory for personalization (context only): " + liveMemory : "") }] },
         inputAudioTranscription: {},
         outputAudioTranscription: {},
