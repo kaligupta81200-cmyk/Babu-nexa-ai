@@ -202,17 +202,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
     private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
-    private fun styleButton(button:Button, primary:Boolean=false) {
-        val shape=GradientDrawable().apply {
-            cornerRadius=22f
-            setColor(if(primary) 0xFF2563EB.toInt() else 0xFF253247.toInt())
+    private fun styleButton(button: Button, primary: Boolean = false) {
+        val colors = if (primary) intArrayOf(0xFF3478F6.toInt(), 0xFF6254D9.toInt())
+            else intArrayOf(0xFF26364F.toInt(), 0xFF1B2940.toInt())
+        val shape = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, colors).apply {
+            cornerRadius = 18f
+            setStroke(1, if (primary) 0x775F9CFF else 0x554B6385)
         }
-        button.background=shape
-        button.setTextColor(Color.WHITE)
-        button.isAllCaps=false
-        button.textSize=13f
-        button.elevation=4f
-        button.setPadding(14,10,14,10)
+        button.background = shape
+        button.setTextColor(0xFFF7FAFF.toInt())
+        button.isAllCaps = false
+        button.textSize = 12f
+        button.typeface = android.graphics.Typeface.DEFAULT_BOLD
+        button.minHeight = (44 * resources.displayMetrics.density).toInt()
+        button.elevation = 3f
+        button.setPadding(12, 9, 12, 9)
     }
     private fun securityCheck() {
         val mic=if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) "Allowed" else "Not allowed"
