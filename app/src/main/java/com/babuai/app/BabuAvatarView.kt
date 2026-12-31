@@ -17,6 +17,13 @@ import kotlin.math.sin
  * mouth motion. This is a Canvas illustration, not a rigged 3D model.
  */
 class BabuAvatarView(context: Context) : View(context) {
+    @Volatile private var profile: Int = 0
+    private val accents = intArrayOf(0xFF22D3EE.toInt(), 0xFFF59E0B.toInt(), 0xFF34D399.toInt(), 0xFFA78BFA.toInt(), 0xFFF472B6.toInt(), 0xFF60A5FA.toInt())
+    private val jackets = intArrayOf(0xFF202C62.toInt(), 0xFF713B19.toInt(), 0xFF14532D.toInt(), 0xFF43206B.toInt(), 0xFF70264F.toInt(), 0xFF173B69.toInt())
+    private val hairs = intArrayOf(0xFF21172C.toInt(), 0xFF3A2118.toInt(), 0xFF182B25.toInt(), 0xFF21183B.toInt(), 0xFF482039.toInt(), 0xFF172A45.toInt())
+    private val skins = intArrayOf(0xFFD8957F.toInt(), 0xFFB97856.toInt(), 0xFFE0A47F.toInt(), 0xFF9E6658.toInt(), 0xFFE8B18F.toInt(), 0xFFC98970.toInt())
+    fun setProfile(value: Int) { profile = value.coerceIn(0, 5); invalidate() }
+
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     @Volatile private var speaking = false
     @Volatile private var listening = false
@@ -42,6 +49,10 @@ class BabuAvatarView(context: Context) : View(context) {
         val scale = minOf(w / 250f, h / 190f)
         val breath = sin(t * 1.55f) * 1.8f
         val sway = sin(t * .72f) * 1.7f
+        val accent = accents[profile]
+        val jacket = jackets[profile]
+        val hair = hairs[profile]
+        val skin = skins[profile]
         val gaze = if (listening) sin(t * 1.9f) * 2.2f else sin(t * .65f) * 1.2f
 
         canvas.save()
@@ -56,39 +67,39 @@ class BabuAvatarView(context: Context) : View(context) {
             val pulse = 88f + (sin(t * 4.2f) + 1f) * 5f
             p.style = Paint.Style.STROKE
             p.strokeWidth = 2.5f
-            p.color = 0xAA42E8F5.toInt()
+            p.color = accent
             canvas.drawCircle(0f, -7f, pulse, p)
             p.strokeWidth = 1.2f
-            p.color = 0x5542E8F5
+            p.color = accent
             canvas.drawCircle(0f, -7f, pulse + 9f, p)
             p.style = Paint.Style.FILL
         }
 
         // Shoulders, jacket and collar.
-        gradient(0f, 76f, 110f, intArrayOf(0xFF536DFE.toInt(), 0xFF172554.toInt(), 0xFF10172F.toInt()))
+        gradient(0f, 76f, 110f, intArrayOf(accent, jacket, 0xFF10172F.toInt()))
         canvas.drawOval(-82f, 55f, 82f, 135f, p)
         p.shader = null
-        fill(0xFF202C62.toInt())
+        fill(jacket)
         canvas.drawRoundRect(-42f, 68f, 42f, 128f, 22f, 22f, p)
-        fill(0xFF8B5CF6.toInt())
+        fill(accent)
         val path = android.graphics.Path().apply {
             moveTo(-26f, 66f); lineTo(0f, 93f); lineTo(26f, 66f)
             lineTo(17f, 115f); lineTo(-17f, 115f); close()
         }
         canvas.drawPath(path, p)
-        fill(0xFF22D3EE.toInt())
+        fill(accent)
         canvas.drawCircle(0f, 105f, 3.2f, p)
 
         // Neck and ears.
-        fill(0xFFD8957F.toInt())
+        fill(skin)
         canvas.drawRoundRect(-17f, 38f, 17f, 77f, 9f, 9f, p)
         canvas.drawOval(-51f, -24f, -35f, 8f, p)
         canvas.drawOval(35f, -24f, 51f, 8f, p)
 
         // Hair back silhouette and softly shaded face.
-        fill(0xFF21172C.toInt())
+        fill(hair)
         canvas.drawOval(-62f, -91f, 62f, 73f, p)
-        gradient(-18f, -28f, 105f, intArrayOf(0xFFFFE2D3.toInt(), 0xFFE9AE98.toInt(), 0xFFB96F68.toInt()))
+        gradient(-18f, -28f, 105f, intArrayOf(0xFFFFE2D3.toInt(), skin, 0xFF8F514D.toInt()))
         canvas.drawOval(-44f, -70f, 44f, 58f, p)
         p.shader = null
 
@@ -110,10 +121,10 @@ class BabuAvatarView(context: Context) : View(context) {
         p.style = Paint.Style.STROKE
         p.strokeCap = Paint.Cap.ROUND
         p.strokeWidth = 3.2f
-        p.color = 0xFF65415E.toInt()
+        p.color = accent
         canvas.drawArc(-50f, -88f, 52f, 22f, 190f, 150f, false, p)
         p.strokeWidth = 1.5f
-        p.color = 0xFF98627A.toInt()
+        p.color = accent
         canvas.drawArc(-42f, -80f, 43f, 10f, 205f, 105f, false, p)
         p.style = Paint.Style.FILL
 
