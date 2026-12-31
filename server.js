@@ -22,15 +22,28 @@ const instructions = {
 
 function resolveAgent(requestedAgent, message) {
   if (requestedAgent !== "BABU MASTER AI") return requestedAgent;
-  const text = String(message || "").toLowerCase();
+  const text = String(message || "").toLowerCase().normalize("NFC").replace(/\\s+/g, " ").trim();
+  // Route explicit specialist requests first, then infer intent. These are six
+  // independent specialist roles coordinated by BABU MASTER AI.
+  const explicit = [
+    ["Image Creator", /\\b(image creator|image agent|photo agent)\\b|इमेज क्रिएटर|फोटो एजेंट/],
+    ["App Builder", /\\b(app builder|app building agent)\\b|ऐप बिल्डर|एप बिल्डर/],
+    ["Coding Agent", /\\b(coding agent|code agent)\\b|कोडिंग एजेंट/],
+    ["Knowledge Agent", /\\b(knowledge agent)\\b|नॉलेज एजेंट/],
+    ["Study Tutor", /\\b(study tutor|tutor agent)\\b|स्टडी ट्यूटर/],
+    ["Security Monitor", /\\b(security monitor|security agent)\\b|सिक्योरिटी एजेंट/],
+    ["Personal Assistant", /\\b(personal assistant)\\b|पर्सनल असिस्टेंट/],
+    ["Voice Assistant", /\\b(voice assistant)\\b|वॉइस असिस्टेंट/]
+  ];
+  for (const [agent, pattern] of explicit) if (pattern.test(text)) return agent;
   const routes = [
-    ["Image Creator", /\b(image|photo|picture|draw|illustration|logo|poster|wallpaper)\b|तस्वीर|चित्र|फोटो/],
-    ["App Builder", /\b(build an app|create an app|android app|apk|website|application)\b|app banao|app banana|ऐप बनाओ|एप बनाओ/],
-    ["Coding Agent", /\b(code|coding|program|bug|debug|javascript|kotlin|python|script)\b|कोड|प्रोग्राम/],
-    ["Study Tutor", /\b(study|homework|exam|teach|learn|lesson|quiz)\b|पढ़ाई|पढ़ाओ|समझाओ|होमवर्क/],
-    ["Security Monitor", /\b(security|secure|virus|malware|hacked|hack|privacy|password)\b|सुरक्षा|वायरस|हैक/],
-    ["Personal Assistant", /\b(reminder|remind me|schedule|plan|todo|appointment|daily task)\b|याद दिला|योजना|काम याद/],
-    ["Voice Assistant", /\b(voice|speak|listen|pronounce|speech)\b|आवाज़|बोलकर|बोलो/]
+    ["Image Creator", /\\b(image|photo|picture|draw|drawing|illustration|logo|poster|wallpaper|banner)\\b|तस्वीर|चित्र|फोटो|इमेज|ड्रॉ|पोस्टर|लोगो/],
+    ["App Builder", /\\b(build an app|create an app|android app|apk|website|web app|application|make an app)\\b|app banao|app banana|ऐप बनाओ|एप बनाओ|ऐप बनाना|वेबसाइट बनाओ|एपीके/],
+    ["Coding Agent", /\\b(code|coding|program|bug|debug|javascript|kotlin|python|script|compile|error in code)\\b|कोड|प्रोग्राम|बग|एरर ठीक|कोडिंग|कंपाइल/],
+    ["Study Tutor", /\\b(study|homework|exam|teach|learn|lesson|quiz|explain this chapter|practice question)\\b|पढ़ाई|पढ़ाओ|समझाओ|होमवर्क|परीक्षा|अध्याय|सवाल हल|सीखना/],
+    ["Security Monitor", /\\b(security|secure|virus|malware|hacked|hack|privacy|password|scam|phishing)\\b|सुरक्षा|वायरस|हैक|पासवर्ड|धोखाधड़ी|फिशिंग/],
+    ["Personal Assistant", /\\b(reminder|remind me|schedule|plan|todo|appointment|daily task|organize my day)\\b|याद दिला|योजना|काम याद|रिमाइंडर|समय तय|आज का प्लान/],
+    ["Voice Assistant", /\\b(voice|speak|listen|pronounce|speech|read aloud|say this)\\b|आवाज़|बोलकर|उच्चारण|जोर से पढ़|बोलो/]
   ];
   for (const [agent, pattern] of routes) if (pattern.test(text)) return agent;
   return "Knowledge Agent";
