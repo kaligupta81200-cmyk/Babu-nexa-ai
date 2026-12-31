@@ -201,9 +201,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val reply = "$destination ke liye map khol diya hai."
                 say(reply); speakAndResume(reply, "phone-maps"); return true
             }
-            val open = Regex("^(?:open|launch|खोलो|खोल|चलाओ)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)
+            val open = Regex("^(?:(?:open|launch|खोलो|खोल|चलाओ)\\s+(.+)|(.+?)\\s+(?:open|khol|kholo|खोलो|खोल))$", RegexOption.IGNORE_CASE).find(command)
             if (open != null) {
-                val wanted = open.groupValues[1].trim().lowercase(Locale.ROOT)
+                val wanted = (open.groupValues[1].ifBlank { open.groupValues[2] }).trim().lowercase(Locale.ROOT)
                 val apps = packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
                 val match = apps.firstOrNull { app ->
                     app.packageName != packageName &&
