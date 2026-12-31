@@ -365,14 +365,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     "camera" to "com.android.camera", "कैमरा" to "com.android.camera",
                     "settings" to "com.android.settings", "सेटिंग" to "com.android.settings",
                     "messages" to "com.google.android.apps.messaging", "मैसेज" to "com.google.android.apps.messaging",
-                    "phone" to "com.google.android.dialer", "फोन" to "com.google.android.dialer"
+                    "phone" to "com.google.android.dialer", "फोन" to "com.google.android.dialer",
+                    "vantage" to "cn.com.vau", "vantage app" to "cn.com.vau",
+                    "वैंटेज" to "cn.com.vau", "वैंटेज ऐप" to "cn.com.vau"
                 )
                 val targetPackage = aliases[wanted]
+                val targetPackages = if (wanted in setOf("vantage", "vantage app", "वैंटेज", "वैंटेज ऐप")) setOf("cn.com.vau", "com.vantage.vantagetrading") else setOfNotNull(targetPackage)
                 val apps = packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
                 val match = apps.firstOrNull { app ->
                     app.packageName != packageName &&
                     packageManager.getLaunchIntentForPackage(app.packageName) != null &&
-                    (app.packageName == targetPackage ||
+                    (app.packageName in targetPackages ||
                         packageManager.getApplicationLabel(app).toString().lowercase(Locale.ROOT).contains(wanted))
                 }
                 if (match != null) {
