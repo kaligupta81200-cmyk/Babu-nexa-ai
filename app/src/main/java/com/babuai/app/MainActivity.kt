@@ -58,31 +58,144 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         agent = prefs.getString("selected_agent", agents[0])?.takeIf { it in agents } ?: agents[0]
         tts = TextToSpeech(this, this)
-        val root = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(16,16,16,12); setBackgroundColor(0xFF111827.toInt()) }
-        root.addView(TextView(this).apply { text="✦ BABU NEXA AI"; textSize=25f; setTextColor(-1); setPadding(4,12,4,12) })
-        root.addView(TextView(this).apply { text="Hindi AI saathi • Master AI + specialist agents"; setTextColor(0xFFB9C5D8.toInt()); textSize=14f })
+        window.statusBarColor = 0xFF090D18.toInt()
+        window.navigationBarColor = 0xFF090D18.toInt()
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(16, 12, 16, 10)
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF090D18.toInt(), 0xFF111B31.toInt(), 0xFF101827.toInt()))
+        }
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(18, 14, 18, 10)
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF1B2B4B.toInt(), 0xFF17213A.toInt())).apply {
+                cornerRadius = 28f
+                setStroke(1, 0x554F70B8)
+            }
+        }
+        hero.addView(TextView(this).apply {
+            text = "✦ BABU NEXA AI"
+            textSize = 25f
+            setTextColor(0xFFF8FAFF.toInt())
+            letterSpacing = 0.035f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+        hero.addView(TextView(this).apply {
+            text = "Aapka apna Hindi AI saathi"
+            setTextColor(0xFFB9C9E5.toInt())
+            textSize = 13f
+            setPadding(2, 3, 2, 0)
+        })
+        hero.addView(TextView(this).apply {
+            text = "6 SPECIALIST AGENTS  •  VOICE + AI"
+            textSize = 10f
+            letterSpacing = 0.08f
+            setTextColor(0xFF7DD3FC.toInt())
+            setPadding(2, 8, 2, 0)
+        })
         avatarView = BabuAvatarView(this)
-        root.addView(avatarView, LinearLayout.LayoutParams(-1, (170 * resources.displayMetrics.density).toInt()))
-        root.addView(Button(this).apply { text="⚙ AI Server Settings"; styleButton(this); setOnClickListener { serverSettings() } })
-        root.addView(Button(this).apply { text="🎙 BABU Voice Settings"; styleButton(this); setOnClickListener { voiceSettings() } })
-        liveVoiceButton=Button(this).apply { text="▶ Live Voice (Beta)"; styleButton(this,true); setOnClickListener { toggleLiveVoice() } }
+        hero.addView(avatarView, LinearLayout.LayoutParams(-1, (145 * resources.displayMetrics.density).toInt()))
+        root.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
+        val settingsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        settingsRow.addView(Button(this).apply {
+            text = "⚙ Server"
+            styleButton(this)
+            setOnClickListener { serverSettings() }
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = 5 })
+        settingsRow.addView(Button(this).apply {
+            text = "🎙 Voice"
+            styleButton(this)
+            setOnClickListener { voiceSettings() }
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = 5 })
+        root.addView(settingsRow)
+        liveVoiceButton = Button(this).apply {
+            text = "▶  Start Live Voice (Beta)"
+            styleButton(this, true)
+            setOnClickListener { toggleLiveVoice() }
+        }
         root.addView(liveVoiceButton)
-        val agentScroll=HorizontalScrollView(this)
-        val agentRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
-        agents.forEach { name -> agentRow.addView(Button(this).apply { text=name; styleButton(this, name==agents[0]); setOnClickListener { agent=name; prefs.edit().putString("selected_agent",name).apply(); toast("$name selected") } }) }
-        agentScroll.addView(agentRow); root.addView(agentScroll)
-        val scroll=ScrollView(this); log=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(4,12,4,12) }
-        scroll.addView(log); root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-        entry=EditText(this).apply { hint="Yahan likhein ya mic dabayein..."; setTextColor(-1); setHintTextColor(0xFF9CA3AF.toInt()); setPadding(18,12,18,12); background=GradientDrawable().apply { cornerRadius=18f; setColor(0xFF1F2937.toInt()) } }; root.addView(entry)
-        val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
-        actions.addView(Button(this).apply { text="🎙"; styleButton(this); setOnClickListener { listen() } },LinearLayout.LayoutParams(0,-2,1f))
-        actions.addView(Button(this).apply { text="Send"; styleButton(this,true); setOnClickListener { val m=entry.text.toString().trim(); if(m.isNotEmpty()){entry.setText(""); ask(m)} } },LinearLayout.LayoutParams(0,-2,1f))
-        handsFreeButton=Button(this).apply { text="▶ Hands-free ON"; styleButton(this,true); setOnClickListener { toggleHandsFree() } }
-        actions.addView(handsFreeButton,LinearLayout.LayoutParams(0,-2,2f))
-        root.addView(Button(this).apply { text="🧠 My Memory"; styleButton(this); setOnClickListener { memorySettings() } })
-        root.addView(Button(this).apply { text="🔔 Smart Reminder"; styleButton(this); setOnClickListener { reminderDialog() } })
-        root.addView(Button(this).apply { text="🛡 Security Check"; styleButton(this); setOnClickListener { securityCheck() } })
-        root.addView(actions); setContentView(root)
+        root.addView(TextView(this).apply {
+            text = "CHOOSE YOUR AI AGENT"
+            textSize = 10f
+            letterSpacing = 0.1f
+            setTextColor(0xFF8FA6C8.toInt())
+            setPadding(4, 8, 4, 4)
+        })
+        val agentScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val agentRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        agents.forEach { name ->
+            agentRow.addView(Button(this).apply {
+                text = name
+                styleButton(this, name == agent)
+                setOnClickListener {
+                    agent = name
+                    prefs.edit().putString("selected_agent", name).apply()
+                    toast("$name selected")
+                }
+            }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = 6 })
+        }
+        agentScroll.addView(agentRow)
+        root.addView(agentScroll)
+        val scroll = ScrollView(this).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = 22f
+                setColor(0xCC111D30.toInt())
+                setStroke(1, 0x333F5B82)
+            }
+            clipToPadding = false
+        }
+        log = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(8, 10, 8, 10) }
+        scroll.addView(log)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 8; bottomMargin = 8 })
+        entry = EditText(this).apply {
+            hint = "BABU se kuch bhi poochhiye..."
+            setTextColor(0xFFF8FAFF.toInt())
+            setHintTextColor(0xFF8292AA.toInt())
+            textSize = 15f
+            setPadding(18, 13, 18, 13)
+            background = GradientDrawable().apply {
+                cornerRadius = 20f
+                setColor(0xFF1A263A.toInt())
+                setStroke(1, 0x664C6590)
+            }
+        }
+        root.addView(entry, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 6 })
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(Button(this).apply {
+            text = "🎙 Mic"
+            styleButton(this)
+            setOnClickListener { listen() }
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = 4 })
+        actions.addView(Button(this).apply {
+            text = "Send  ➤"
+            styleButton(this, true)
+            setOnClickListener { val m = entry.text.toString().trim(); if (m.isNotEmpty()) { entry.setText(""); ask(m) } }
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = 4; rightMargin = 4 })
+        handsFreeButton = Button(this).apply {
+            text = "▶ Hands-free"
+            styleButton(this, true)
+            setOnClickListener { toggleHandsFree() }
+        }
+        actions.addView(handsFreeButton, LinearLayout.LayoutParams(0, -2, 1.25f).apply { leftMargin = 4 })
+        root.addView(actions)
+        val utilityRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        utilityRow.addView(Button(this).apply {
+            text = "🧠 Memory"
+            styleButton(this)
+            setOnClickListener { memorySettings() }
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = 4 })
+        utilityRow.addView(Button(this).apply {
+            text = "🔔 Reminder"
+            styleButton(this)
+            setOnClickListener { reminderDialog() }
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = 4; rightMargin = 4 })
+        utilityRow.addView(Button(this).apply {
+            text = "🛡 Safety"
+            styleButton(this)
+            setOnClickListener { securityCheck() }
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = 4 })
+        root.addView(utilityRow)
+        setContentView(root)
         say("Namaste! Main BABU MASTER AI hoon. Main aapke liye sahi specialist agent chun sakta hoon. Apna sawaal poochhiye.")
         if(prefs.getBoolean("hands_free_enabled",false) && checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) {
             handler.postDelayed({ startHandsFree() },900)
