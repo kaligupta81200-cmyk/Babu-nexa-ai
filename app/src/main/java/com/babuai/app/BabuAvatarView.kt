@@ -8,92 +8,171 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.os.SystemClock
 import android.view.View
+import kotlin.math.cos
 import kotlin.math.sin
 
+/**
+ * Animated 2.5D Babu companion avatar.
+ * Uses layered gradients, parallax, breathing, gaze, blinking and phoneme-like
+ * mouth motion. This is a Canvas illustration, not a rigged 3D model.
+ */
 class BabuAvatarView(context: Context) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     @Volatile private var speaking = false
     @Volatile private var listening = false
-    private var blinkAt = SystemClock.uptimeMillis() + 2600
+    private var blinkAt = SystemClock.uptimeMillis() + 1800L
     private var blinkUntil = 0L
+    private var lastBlink = 0L
 
     fun setSpeaking(value: Boolean) { speaking = value; invalidate() }
     fun setListening(value: Boolean) { listening = value; invalidate() }
 
+    private fun fill(color: Int) { p.shader = null; p.style = Paint.Style.FILL; p.color = color }
+    private fun gradient(x: Float, y: Float, r: Float, colors: IntArray) {
+        p.shader = RadialGradient(x, y, r, colors, null, Shader.TileMode.CLAMP)
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        val now = SystemClock.uptimeMillis()
+        val t = now / 1000f
         val w = width.toFloat()
         val h = height.toFloat()
-        val cx = w * .5f
-        val cy = h * .48f
-        val scale = minOf(w / 230f, h / 175f)
+        if (w <= 0f || h <= 0f) return
+        val scale = minOf(w / 250f, h / 190f)
+        val breath = sin(t * 1.55f) * 1.8f
+        val sway = sin(t * .72f) * 1.7f
+        val gaze = if (listening) sin(t * 1.9f) * 2.2f else sin(t * .65f) * 1.2f
+
         canvas.save()
-        canvas.translate(cx, cy)
+        canvas.translate(w * .5f + sway, h * .49f + breath)
         canvas.scale(scale, scale)
 
-        // Soft halo and shoulders
-        paint.shader = RadialGradient(0f, -8f, 118f, intArrayOf(0x553B82F6, 0x2222D3EE, 0x0022D3EE), null, Shader.TileMode.CLAMP)
-        canvas.drawCircle(0f, -8f, 118f, paint)
-        paint.shader = null
-        paint.color = 0xFF172554.toInt()
-        canvas.drawOval(-72f, 54f, 72f, 122f, paint)
-        paint.color = 0xFF8B5CF6.toInt()
-        canvas.drawRoundRect(-35f, 62f, 35f, 112f, 22f, 22f, paint)
-
-        // Hair silhouette and neck
-        paint.color = 0xFF21172C.toInt()
-        canvas.drawOval(-59f, -89f, 59f, 74f, paint)
-        paint.shader = RadialGradient(-18f, -28f, 94f, intArrayOf(0xFFFFDCCB.toInt(), 0xFFE7A98F.toInt(), 0xFFB96F68.toInt()), null, Shader.TileMode.CLAMP)
-        canvas.drawOval(-43f, -67f, 43f, 57f, paint)
-        paint.shader = null
-        paint.color = 0xFF21172C.toInt()
-        canvas.drawOval(-56f, -82f, 56f, -15f, paint)
-        canvas.drawOval(-55f, -35f, -37f, 63f, paint)
-        canvas.drawOval(37f, -35f, 55f, 63f, paint)
-
-        // Hair highlights
-        paint.color = 0xFF4C3150.toInt()
-        paint.strokeWidth = 4f
-        paint.style = Paint.Style.STROKE
-        canvas.drawArc(-51f, -88f, 52f, 23f, 190f, 155f, false, paint)
-        paint.style = Paint.Style.FILL
-
-        val now = SystemClock.uptimeMillis()
-        if (now >= blinkAt && blinkUntil == 0L) blinkUntil = now + 130L
-        if (blinkUntil > 0L && now >= blinkUntil) { blinkUntil = 0L; blinkAt = now + 2600L + (now % 1900L) }
-        val blink = if (blinkUntil > 0L) .12f else 1f
-        val mouth = if (speaking) (3f + (sin(now / 85.0) * 5.0).toFloat()).coerceIn(2f, 10f) else 2.5f
-
-        // Eyes and brows
-        paint.color = 0xFF54343A.toInt()
-        canvas.drawRoundRect(-29f, -22f, -9f, -19f, 2f, 2f, paint)
-        canvas.drawRoundRect(9f, -22f, 29f, -19f, 2f, 2f, paint)
-        paint.color = 0xFF2B1D25.toInt()
-        val eyeTop = -19f
-        val eyeBottom = eyeTop + 12f * blink
-        canvas.drawOval(-27f, eyeTop, -12f, eyeBottom, paint)
-        canvas.drawOval(12f, eyeTop, 27f, eyeBottom, paint)
-        paint.color = Color.WHITE
-        canvas.drawCircle(-20f, -15f, 2f * blink, paint)
-        canvas.drawCircle(19f, -15f, 2f * blink, paint)
-
-        // Nose, cheeks, lips
-        paint.color = 0x33D66F75
-        canvas.drawCircle(-32f, 13f, 8f, paint)
-        canvas.drawCircle(32f, 13f, 8f, paint)
-        paint.color = 0xFFB96F68.toInt()
-        canvas.drawLine(0f, -8f, -2f, 12f, paint)
-        paint.color = 0xFF9B425B.toInt()
-        canvas.drawOval(-10f, 25f, 10f, 25f + mouth, paint)
-
+        // Ambient glow and animated listening aura.
+        gradient(0f, -8f, 132f, intArrayOf(0x665B8CFF, 0x3322D3EE, 0x0022D3EE))
+        canvas.drawCircle(0f, -8f, 132f, p)
+        p.shader = null
         if (listening) {
-            paint.color = 0xAA22D3EE.toInt()
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 2.5f
-            canvas.drawCircle(0f, -8f, 76f + (sin(now / 240.0) * 3.0).toFloat(), paint)
-            paint.style = Paint.Style.FILL
+            val pulse = 88f + (sin(t * 4.2f) + 1f) * 5f
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 2.5f
+            p.color = 0xAA42E8F5.toInt()
+            canvas.drawCircle(0f, -7f, pulse, p)
+            p.strokeWidth = 1.2f
+            p.color = 0x5542E8F5
+            canvas.drawCircle(0f, -7f, pulse + 9f, p)
+            p.style = Paint.Style.FILL
         }
+
+        // Shoulders, jacket and collar.
+        gradient(0f, 76f, 110f, intArrayOf(0xFF536DFE.toInt(), 0xFF172554.toInt(), 0xFF10172F.toInt()))
+        canvas.drawOval(-82f, 55f, 82f, 135f, p)
+        p.shader = null
+        fill(0xFF202C62.toInt())
+        canvas.drawRoundRect(-42f, 68f, 42f, 128f, 22f, 22f, p)
+        fill(0xFF8B5CF6.toInt())
+        val path = android.graphics.Path().apply {
+            moveTo(-26f, 66f); lineTo(0f, 93f); lineTo(26f, 66f)
+            lineTo(17f, 115f); lineTo(-17f, 115f); close()
+        }
+        canvas.drawPath(path, p)
+        fill(0xFF22D3EE.toInt())
+        canvas.drawCircle(0f, 105f, 3.2f, p)
+
+        // Neck and ears.
+        fill(0xFFD8957F.toInt())
+        canvas.drawRoundRect(-17f, 38f, 17f, 77f, 9f, 9f, p)
+        canvas.drawOval(-51f, -24f, -35f, 8f, p)
+        canvas.drawOval(35f, -24f, 51f, 8f, p)
+
+        // Hair back silhouette and softly shaded face.
+        fill(0xFF21172C.toInt())
+        canvas.drawOval(-62f, -91f, 62f, 73f, p)
+        gradient(-18f, -28f, 105f, intArrayOf(0xFFFFE2D3.toInt(), 0xFFE9AE98.toInt(), 0xFFB96F68.toInt()))
+        canvas.drawOval(-44f, -70f, 44f, 58f, p)
+        p.shader = null
+
+        // Face side contour and cheek lighting.
+        gradient(-34f, 1f, 44f, intArrayOf(0x44FFFFFF, 0x00FFFFFF))
+        canvas.drawOval(-43f, -65f, 43f, 55f, p)
+        p.shader = null
+        gradient(-30f, 13f, 19f, intArrayOf(0x44F06D83, 0x00F06D83))
+        canvas.drawCircle(-31f, 14f, 18f, p)
+        gradient(30f, 13f, 19f, intArrayOf(0x44F06D83, 0x00F06D83))
+        canvas.drawCircle(31f, 14f, 18f, p)
+        p.shader = null
+
+        // Hairline, side locks and highlights.
+        fill(0xFF21172C.toInt())
+        canvas.drawOval(-57f, -85f, 57f, -17f, p)
+        canvas.drawOval(-56f, -42f, -39f, 61f, p)
+        canvas.drawOval(39f, -42f, 56f, 61f, p)
+        p.style = Paint.Style.STROKE
+        p.strokeCap = Paint.Cap.ROUND
+        p.strokeWidth = 3.2f
+        p.color = 0xFF65415E.toInt()
+        canvas.drawArc(-50f, -88f, 52f, 22f, 190f, 150f, false, p)
+        p.strokeWidth = 1.5f
+        p.color = 0xFF98627A.toInt()
+        canvas.drawArc(-42f, -80f, 43f, 10f, 205f, 105f, false, p)
+        p.style = Paint.Style.FILL
+
+        // Blink timing with natural variation.
+        if (now >= blinkAt && blinkUntil == 0L) {
+            blinkUntil = now + 125L
+            lastBlink = now
+        }
+        if (blinkUntil > 0L && now >= blinkUntil) {
+            blinkUntil = 0L
+            blinkAt = now + 2400L + (now % 2100L)
+        }
+        val blink = if (blinkUntil > 0L) .10f else 1f
+
+        // Eyebrows respond subtly while speaking.
+        val browLift = if (speaking) sin(t * 5f) * 1.5f else 0f
+        fill(0xFF54343A.toInt())
+        canvas.drawRoundRect(-30f, -27f - browLift, -9f, -23f - browLift, 3f, 3f, p)
+        canvas.drawRoundRect(9f, -27f - browLift, 30f, -23f - browLift, 3f, 3f, p)
+
+        // Eyes, pupils and catchlights.
+        fill(0xFFFFF8F1.toInt())
+        canvas.drawOval(-30f, -20f, -9f, -5f * blink - 5f, p)
+        canvas.drawOval(9f, -20f, 30f, -5f * blink - 5f, p)
+        fill(0xFF38212B.toInt())
+        canvas.drawOval(-25f + gaze, -19f, -12f + gaze, -7f * blink - 6f, p)
+        canvas.drawOval(12f + gaze, -19f, 25f + gaze, -7f * blink - 6f, p)
+        fill(Color.WHITE)
+        canvas.drawCircle(-20f + gaze, -16f, 2.5f * blink, p)
+        canvas.drawCircle(17f + gaze, -16f, 2.5f * blink, p)
+
+        // Nose and mouth with speech-driven opening and tongue highlight.
+        fill(0xFFB96F68.toInt())
+        p.strokeWidth = 1.8f
+        p.strokeCap = Paint.Cap.ROUND
+        p.style = Paint.Style.STROKE
+        canvas.drawLine(0f, -8f, -2f, 12f, p)
+        p.style = Paint.Style.FILL
+        val mouthOpen = if (speaking) (4f + (sin(t * 15f) * 4f) + (cos(t * 8f) * 2f)).coerceIn(2f, 10f) else 1.8f
+        fill(0xFF713044.toInt())
+        canvas.drawRoundRect(-10f, 24f, 10f, 25f + mouthOpen, 5f, 5f, p)
+        if (speaking && mouthOpen > 5f) {
+            fill(0xFFFFE9E2.toInt())
+            canvas.drawRoundRect(-6f, 25f, 6f, 27f, 1.5f, 1.5f, p)
+            fill(0xFFE87888.toInt())
+            canvas.drawOval(-4f, 28f + mouthOpen * .45f, 4f, 29f + mouthOpen, p)
+        }
+        fill(0xFF9B425B.toInt())
+        canvas.drawOval(-10f, 23f, 10f, 27f, p)
+
+        // Specular rim gives the illustrated face a little depth.
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 1.2f
+        p.color = 0x66FFFFFF
+        canvas.drawArc(-43f, -68f, 43f, 58f, 205f, 105f, false, p)
+        p.style = Paint.Style.FILL
+
         canvas.restore()
-        if (speaking || listening || blinkUntil > 0L || now + 2000L >= blinkAt) postInvalidateDelayed(70L)
+        // Keep subtle idle breathing and eye movement alive, not just during speech.
+        postInvalidateDelayed(if (speaking || listening) 42L else 85L)
     }
 }
