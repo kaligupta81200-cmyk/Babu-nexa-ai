@@ -1,189 +1,182 @@
 package com.babuai.app
 
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RadialGradient
-import android.graphics.Shader
-import android.os.SystemClock
-import android.view.View
+import android.opengl.GLES20
+import android.opengl.GLSurfaceView
+import android.opengl.Matrix
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import java.nio.ShortBuffer
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Animated 2.5D Babu companion avatar.
- * Uses layered gradients, parallax, breathing, gaze, blinking and phoneme-like
- * mouth motion. This is a Canvas illustration, not a rigged 3D model.
+ * Real-time 3D companion rendered with OpenGL ES 2.0.
+ * Six profiles have individual palettes and animated head/eye/mouth motion.
  */
-class BabuAvatarView(context: Context) : View(context) {
-    @Volatile private var profile: Int = 0
-    private val accents = intArrayOf(0xFF22D3EE.toInt(), 0xFFF59E0B.toInt(), 0xFF34D399.toInt(), 0xFFA78BFA.toInt(), 0xFFF472B6.toInt(), 0xFF60A5FA.toInt())
-    private val jackets = intArrayOf(0xFF202C62.toInt(), 0xFF713B19.toInt(), 0xFF14532D.toInt(), 0xFF43206B.toInt(), 0xFF70264F.toInt(), 0xFF173B69.toInt())
-    private val hairs = intArrayOf(0xFF21172C.toInt(), 0xFF3A2118.toInt(), 0xFF182B25.toInt(), 0xFF21183B.toInt(), 0xFF482039.toInt(), 0xFF172A45.toInt())
-    private val skins = intArrayOf(0xFFD8957F.toInt(), 0xFFB97856.toInt(), 0xFFE0A47F.toInt(), 0xFF9E6658.toInt(), 0xFFE8B18F.toInt(), 0xFFC98970.toInt())
-    fun setProfile(value: Int) { profile = value.coerceIn(0, 5); invalidate() }
-
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+class BabuAvatarView(context: Context) : GLSurfaceView(context) {
+    @Volatile private var profile = 0
     @Volatile private var speaking = false
     @Volatile private var listening = false
-    private var blinkAt = SystemClock.uptimeMillis() + 1800L
-    private var blinkUntil = 0L
-    private var lastBlink = 0L
-
-    fun setSpeaking(value: Boolean) { speaking = value; invalidate() }
-    fun setListening(value: Boolean) { listening = value; invalidate() }
-
-    private fun fill(color: Int) { p.shader = null; p.style = Paint.Style.FILL; p.color = color }
-    private fun gradient(x: Float, y: Float, r: Float, colors: IntArray) {
-        p.shader = RadialGradient(x, y, r, colors, null, Shader.TileMode.CLAMP)
+    private val avatarRenderer = AvatarRenderer()
+    init {
+        setEGLContextClientVersion(2)
+        setRenderer(avatarRenderer)
+        renderMode = RENDERMODE_CONTINUOUSLY
+        setZOrderOnTop(false)
     }
+    fun setProfile(value: Int) { profile = value.coerceIn(0, 5); avatarRenderer.profile = profile }
+    fun setSpeaking(value: Boolean) { speaking = value; avatarRenderer.speaking = value }
+    fun setListening(value: Boolean) { listening = value; avatarRenderer.listening = value }
 
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val now = SystemClock.uptimeMillis()
-        val t = now / 1000f
-        val w = width.toFloat()
-        val h = height.toFloat()
-        if (w <= 0f || h <= 0f) return
-        val scale = minOf(w / 250f, h / 190f)
-        val breath = sin(t * 1.55f) * 1.8f
-        val sway = sin(t * .72f) * 1.7f
-        val accent = accents[profile]
-        val jacket = jackets[profile]
-        val hair = hairs[profile]
-        val skin = skins[profile]
-        val gaze = if (listening) sin(t * 1.9f) * 2.2f else sin(t * .65f) * 1.2f
+    private class AvatarRenderer : Renderer {
+        @Volatile var profile = 0
+        @Volatile var speaking = false
+        @Volatile var listening = false
+        private val projection = FloatArray(16)
+        private val view = FloatArray(16)
+        private val model = FloatArray(16)
+        private val mvp = FloatArray(16)
+        private var program = 0
+        private var positionHandle = 0
+        private var normalHandle = 0
+        private var matrixHandle = 0
+        private var lightHandle = 0
+        private lateinit var vertices: FloatBuffer
+        private lateinit var normals: FloatBuffer
+        private lateinit var indices: ShortBuffer
+        private var indexCount = 0
+        private val accents = intArrayOf(0xFF22D3EE.toInt(),0xFFF59E0B.toInt(),0xFF34D399.toInt(),0xFFA78BFA.toInt(),0xFFF472B6.toInt(),0xFF60A5FA.toInt())
+        private val jackets = intArrayOf(0xFF202C62.toInt(),0xFF713B19.toInt(),0xFF14532D.toInt(),0xFF43206B.toInt(),0xFF70264F.toInt(),0xFF173B69.toInt())
+        private val hairs = intArrayOf(0xFF21172C.toInt(),0xFF3A2118.toInt(),0xFF182B25.toInt(),0xFF21183B.toInt(),0xFF482039.toInt(),0xFF172A45.toInt())
+        private val skins = intArrayOf(0xFFD8957F.toInt(),0xFFB97856.toInt(),0xFFE0A47F.toInt(),0xFF9E6658.toInt(),0xFFE8B18F.toInt(),0xFFC98970.toInt())
 
-        canvas.save()
-        canvas.translate(w * .5f + sway, h * .49f + breath)
-        canvas.scale(scale, scale)
-
-        // Ambient glow and animated listening aura.
-        gradient(0f, -8f, 132f, intArrayOf(0x665B8CFF, 0x3322D3EE, 0x0022D3EE))
-        canvas.drawCircle(0f, -8f, 132f, p)
-        p.shader = null
-        if (listening) {
-            val pulse = 88f + (sin(t * 4.2f) + 1f) * 5f
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = 2.5f
-            p.color = accent
-            canvas.drawCircle(0f, -7f, pulse, p)
-            p.strokeWidth = 1.2f
-            p.color = accent
-            canvas.drawCircle(0f, -7f, pulse + 9f, p)
-            p.style = Paint.Style.FILL
+        override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+            GLES20.glClearColor(0.035f,0.055f,0.10f,1f)
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA,GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            val vs = """
+                uniform mat4 uMvp;
+                attribute vec3 aPosition;
+                attribute vec3 aNormal;
+                varying vec3 vNormal;
+                void main(){ gl_Position=uMvp*vec4(aPosition,1.0); vNormal=aNormal; }
+            """
+            val fs = """
+                precision mediump float;
+                uniform vec3 uColor;
+                uniform vec3 uLight;
+                varying vec3 vNormal;
+                void main(){
+                  float d=max(dot(normalize(vNormal),normalize(uLight)),0.0);
+                  float shade=0.48+0.52*d;
+                  gl_FragColor=vec4(uColor*shade,1.0);
+                }
+            """
+            program = GLES20.glCreateProgram()
+            GLES20.glAttachShader(program, shader(GLES20.GL_VERTEX_SHADER,vs))
+            GLES20.glAttachShader(program, shader(GLES20.GL_FRAGMENT_SHADER,fs))
+            GLES20.glLinkProgram(program)
+            positionHandle=GLES20.glGetAttribLocation(program,"aPosition")
+            normalHandle=GLES20.glGetAttribLocation(program,"aNormal")
+            matrixHandle=GLES20.glGetUniformLocation(program,"uMvp")
+            lightHandle=GLES20.glGetUniformLocation(program,"uLight")
+            createSphere()
         }
-
-        // Shoulders, jacket and collar.
-        gradient(0f, 76f, 110f, intArrayOf(accent, jacket, 0xFF10172F.toInt()))
-        canvas.drawOval(-82f, 55f, 82f, 135f, p)
-        p.shader = null
-        fill(jacket)
-        canvas.drawRoundRect(-42f, 68f, 42f, 128f, 22f, 22f, p)
-        fill(accent)
-        val path = android.graphics.Path().apply {
-            moveTo(-26f, 66f); lineTo(0f, 93f); lineTo(26f, 66f)
-            lineTo(17f, 115f); lineTo(-17f, 115f); close()
+        private fun shader(type:Int, source:String):Int {
+            val id=GLES20.glCreateShader(type)
+            GLES20.glShaderSource(id,source); GLES20.glCompileShader(id)
+            return id
         }
-        canvas.drawPath(path, p)
-        fill(accent)
-        canvas.drawCircle(0f, 105f, 3.2f, p)
-
-        // Neck and ears.
-        fill(skin)
-        canvas.drawRoundRect(-17f, 38f, 17f, 77f, 9f, 9f, p)
-        canvas.drawOval(-51f, -24f, -35f, 8f, p)
-        canvas.drawOval(35f, -24f, 51f, 8f, p)
-
-        // Hair back silhouette and softly shaded face.
-        fill(hair)
-        canvas.drawOval(-62f, -91f, 62f, 73f, p)
-        gradient(-18f, -28f, 105f, intArrayOf(0xFFFFE2D3.toInt(), skin, 0xFF8F514D.toInt()))
-        canvas.drawOval(-44f, -70f, 44f, 58f, p)
-        p.shader = null
-
-        // Face side contour and cheek lighting.
-        gradient(-34f, 1f, 44f, intArrayOf(0x44FFFFFF, 0x00FFFFFF))
-        canvas.drawOval(-43f, -65f, 43f, 55f, p)
-        p.shader = null
-        gradient(-30f, 13f, 19f, intArrayOf(0x44F06D83, 0x00F06D83))
-        canvas.drawCircle(-31f, 14f, 18f, p)
-        gradient(30f, 13f, 19f, intArrayOf(0x44F06D83, 0x00F06D83))
-        canvas.drawCircle(31f, 14f, 18f, p)
-        p.shader = null
-
-        // Hairline, side locks and highlights.
-        fill(0xFF21172C.toInt())
-        canvas.drawOval(-57f, -85f, 57f, -17f, p)
-        canvas.drawOval(-56f, -42f, -39f, 61f, p)
-        canvas.drawOval(39f, -42f, 56f, 61f, p)
-        p.style = Paint.Style.STROKE
-        p.strokeCap = Paint.Cap.ROUND
-        p.strokeWidth = 3.2f
-        p.color = accent
-        canvas.drawArc(-50f, -88f, 52f, 22f, 190f, 150f, false, p)
-        p.strokeWidth = 1.5f
-        p.color = accent
-        canvas.drawArc(-42f, -80f, 43f, 10f, 205f, 105f, false, p)
-        p.style = Paint.Style.FILL
-
-        // Blink timing with natural variation.
-        if (now >= blinkAt && blinkUntil == 0L) {
-            blinkUntil = now + 125L
-            lastBlink = now
+        private fun createSphere() {
+            val stacks=24; val slices=32
+            val v=ArrayList<Float>(); val n=ArrayList<Float>(); val ix=ArrayList<Short>()
+            for (i in 0..stacks) {
+                val lat=Math.PI*(-0.5+i.toDouble()/stacks)
+                val y=sin(lat).toFloat(); val ring=cos(lat).toFloat()
+                for (j in 0..slices) {
+                    val lon=2.0*Math.PI*j.toDouble()/slices
+                    val x=(ring*cos(lon)).toFloat(); val z=(ring*sin(lon)).toFloat()
+                    v.add(x);v.add(y);v.add(z); n.add(x);n.add(y);n.add(z)
+                }
+            }
+            for (i in 0 until stacks) for (j in 0 until slices) {
+                val a=(i*(slices+1)+j).toShort(); val b=(a.toInt()+slices+1).toShort()
+                ix.add(a);ix.add(b);ix.add((a.toInt()+1).toShort())
+                ix.add((a.toInt()+1).toShort());ix.add(b);ix.add((b.toInt()+1).toShort())
+            }
+            vertices=fb(v.toFloatArray()); normals=fb(n.toFloatArray())
+            val ib=ByteBuffer.allocateDirect(ix.size*2).order(ByteOrder.nativeOrder()).asShortBuffer()
+            ix.forEach{ib.put(it)};ib.position(0);indices=ib;indexCount=ix.size
         }
-        if (blinkUntil > 0L && now >= blinkUntil) {
-            blinkUntil = 0L
-            blinkAt = now + 2400L + (now % 2100L)
+        private fun fb(a:FloatArray):FloatBuffer {
+            val b=ByteBuffer.allocateDirect(a.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+            b.put(a);b.position(0);return b
         }
-        val blink = if (blinkUntil > 0L) .10f else 1f
-
-        // Eyebrows respond subtly while speaking.
-        val browLift = if (speaking) sin(t * 5f) * 1.5f else 0f
-        fill(0xFF54343A.toInt())
-        canvas.drawRoundRect(-30f, -27f - browLift, -9f, -23f - browLift, 3f, 3f, p)
-        canvas.drawRoundRect(9f, -27f - browLift, 30f, -23f - browLift, 3f, 3f, p)
-
-        // Eyes, pupils and catchlights.
-        fill(0xFFFFF8F1.toInt())
-        canvas.drawOval(-30f, -20f, -9f, -5f * blink - 5f, p)
-        canvas.drawOval(9f, -20f, 30f, -5f * blink - 5f, p)
-        fill(0xFF38212B.toInt())
-        canvas.drawOval(-25f + gaze, -19f, -12f + gaze, -7f * blink - 6f, p)
-        canvas.drawOval(12f + gaze, -19f, 25f + gaze, -7f * blink - 6f, p)
-        fill(Color.WHITE)
-        canvas.drawCircle(-20f + gaze, -16f, 2.5f * blink, p)
-        canvas.drawCircle(17f + gaze, -16f, 2.5f * blink, p)
-
-        // Nose and mouth with speech-driven opening and tongue highlight.
-        fill(0xFFB96F68.toInt())
-        p.strokeWidth = 1.8f
-        p.strokeCap = Paint.Cap.ROUND
-        p.style = Paint.Style.STROKE
-        canvas.drawLine(0f, -8f, -2f, 12f, p)
-        p.style = Paint.Style.FILL
-        val mouthOpen = if (speaking) (4f + (sin(t * 15f) * 4f) + (cos(t * 8f) * 2f)).coerceIn(2f, 10f) else 1.8f
-        fill(0xFF713044.toInt())
-        canvas.drawRoundRect(-10f, 24f, 10f, 25f + mouthOpen, 5f, 5f, p)
-        if (speaking && mouthOpen > 5f) {
-            fill(0xFFFFE9E2.toInt())
-            canvas.drawRoundRect(-6f, 25f, 6f, 27f, 1.5f, 1.5f, p)
-            fill(0xFFE87888.toInt())
-            canvas.drawOval(-4f, 28f + mouthOpen * .45f, 4f, 29f + mouthOpen, p)
+        override fun onSurfaceChanged(gl:GL10?,width:Int,height:Int) {
+            GLES20.glViewport(0,0,width,height)
+            val ratio=width.toFloat()/height.coerceAtLeast(1)
+            Matrix.frustumM(projection,0,-ratio,ratio,-1f,1f,2f,20f)
+            Matrix.setLookAtM(view,0,0f,0f,6.6f,0f,0f,0f,0f,1f,0f)
         }
-        fill(0xFF9B425B.toInt())
-        canvas.drawOval(-10f, 23f, 10f, 27f, p)
-
-        // Specular rim gives the illustrated face a little depth.
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = 1.2f
-        p.color = 0x66FFFFFF
-        canvas.drawArc(-43f, -68f, 43f, 58f, 205f, 105f, false, p)
-        p.style = Paint.Style.FILL
-
-        canvas.restore()
-        // Keep subtle idle breathing and eye movement alive, not just during speech.
-        postInvalidateDelayed(if (speaking || listening) 42L else 85L)
+        private fun color(c:Int) {
+            GLES20.glUniform3f(GLES20.glGetUniformLocation(program,"uColor"),
+                ((c shr 16) and 255)/255f,((c shr 8) and 255)/255f,(c and 255)/255f)
+        }
+        private fun sphere(x:Float,y:Float,z:Float,sx:Float,sy:Float,sz:Float,c:Int,rot:Float=0f) {
+            Matrix.setIdentityM(model,0)
+            Matrix.translateM(model,0,x,y,z)
+            if(rot!=0f) Matrix.rotateM(model,0,rot,0f,0f,1f)
+            Matrix.scaleM(model,0,sx,sy,sz)
+            val mv=FloatArray(16);Matrix.multiplyMM(mv,0,view,0,model,0)
+            Matrix.multiplyMM(mvp,0,projection,0,mv,0)
+            GLES20.glUniformMatrix4fv(matrixHandle,1,false,mvp,0);color(c)
+            vertices.position(0);normals.position(0)
+            GLES20.glVertexAttribPointer(positionHandle,3,GLES20.GL_FLOAT,false,0,vertices)
+            GLES20.glVertexAttribPointer(normalHandle,3,GLES20.GL_FLOAT,false,0,normals)
+            GLES20.glEnableVertexAttribArray(positionHandle);GLES20.glEnableVertexAttribArray(normalHandle)
+            GLES20.glDrawElements(GLES20.GL_TRIANGLES,indexCount,GLES20.GL_UNSIGNED_SHORT,indices)
+        }
+        override fun onDrawFrame(gl:GL10?) {
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+            GLES20.glUseProgram(program)
+            GLES20.glUniform3f(lightHandle,-0.4f,0.7f,1f)
+            val t=System.nanoTime()/1_000_000_000f
+            val p=profile.coerceIn(0,5);val accent=accents[p];val jacket=jackets[p]
+            val bob=sin(t*1.6f)*0.045f
+            val turn=sin(t*0.65f)*3.0f
+            // shoulders, neck and torso
+            sphere(0f,-0.92f+bob,0f,0.98f,0.55f,0.42f,jacket,turn)
+            sphere(0f,-0.45f+bob,0.05f,0.28f,0.43f,0.28f,skins[p])
+            sphere(0f,-0.78f+bob,0.40f,0.33f,0.38f,0.12f,accent)
+            // ears and head
+            sphere(-0.68f,0.35f+bob,0f,0.20f,0.28f,0.20f,skins[p])
+            sphere(0.68f,0.35f+bob,0f,0.20f,0.28f,0.20f,skins[p])
+            sphere(0f,0.35f+bob,0f,0.72f,0.92f,0.56f,skins[p],turn)
+            // hair cap and side locks
+            sphere(0f,0.91f+bob,-0.02f,0.74f,0.42f,0.57f,hairs[p],turn)
+            sphere(-0.62f,0.48f+bob,0.02f,0.13f,0.48f,0.16f,hairs[p])
+            sphere(0.62f,0.48f+bob,0.02f,0.13f,0.48f,0.16f,hairs[p])
+            // eyes, pupils and highlights
+            val gaze=if(listening) sin(t*2f)*0.035f else sin(t*.7f)*0.018f
+            sphere(-0.27f,0.43f+bob,0.49f,0.15f,0.105f,0.07f,0xFFFFF8F1.toInt())
+            sphere(0.27f,0.43f+bob,0.49f,0.15f,0.105f,0.07f,0xFFFFF8F1.toInt())
+            sphere(-0.27f+gaze,0.42f+bob,0.55f,0.064f,0.075f,0.045f,0xFF38212B.toInt())
+            sphere(0.27f+gaze,0.42f+bob,0.55f,0.064f,0.075f,0.045f,0xFF38212B.toInt())
+            sphere(-0.29f+gaze,0.45f+bob,0.59f,0.022f,0.025f,0.018f,0xFFFFFFFF.toInt())
+            sphere(0.25f+gaze,0.45f+bob,0.59f,0.022f,0.025f,0.018f,0xFFFFFFFF.toInt())
+            sphere(0f,0.20f+bob,0.55f,0.075f,0.12f,0.08f,0xFFB96F68.toInt())
+            val mouth=if(speaking) 0.045f+((sin(t*13f)+1f)*0.045f) else 0.018f
+            sphere(0f,-0.02f+bob,0.55f,0.16f,mouth,0.055f,0xFF713044.toInt())
+            // animated halo when listening
+            if(listening) {
+                val pulse=0.9f+sin(t*4f)*0.035f
+                sphere(0f,0.30f+bob,-0.72f,pulse,1.05f,0.045f,accent)
+            }
+        }
     }
 }
