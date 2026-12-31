@@ -219,9 +219,9 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
                 speak("$destination ke liye map khol diya hai.")
                 return true
             }
-            val open = Regex("^(?:open|launch|खोलो|खोल|चलाओ)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)
+            val open = Regex("^(?:(?:open|launch|खोलो|खोल|चलाओ)\\s+(.+)|(.+?)\\s+(?:open|khol|kholo|खोलो|खोल))$", RegexOption.IGNORE_CASE).find(command)
             if (open != null) {
-                val wanted = open.groupValues[1].trim().lowercase(Locale.ROOT)
+                val wanted = (open.groupValues[1].ifBlank { open.groupValues[2] }).trim().lowercase(Locale.ROOT)
                 val apps = packageManager.getInstalledApplications(0)
                 val match = apps.firstOrNull { app ->
                     app.packageName != packageName &&
