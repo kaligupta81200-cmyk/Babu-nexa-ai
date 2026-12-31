@@ -205,7 +205,8 @@ const server = http.createServer(async (req, res) => {
   const isChatRequest = req.method === "POST" && req.url === "/api/chat";
   const isImageRequest = req.method === "POST" && req.url === "/api/image";
   const isLiveTokenRequest = req.method === "POST" && req.url === "/api/live-token";
-  if (!isChatRequest && !isImageRequest && !isLiveTokenRequest) return send(res, 404, { error: "Not found" });
+  const isSpeakRequest = req.method === "POST" && req.url === "/api/speak";
+  if (!isChatRequest && !isImageRequest && !isLiveTokenRequest && !isSpeakRequest) return send(res, 404, { error: "Not found" });
   if (isRateLimited(req)) {
     return send(res, 429, { error: "Bahut saare requests aa rahe hain. Kripya ek minute baad dobara koshish karein.", retryable: true }, { "Retry-After": "60" });
   }
@@ -215,6 +216,38 @@ const server = http.createServer(async (req, res) => {
 
   try {
     const body = await readJson(req);
+    if (isSpeakRequest) {
+      const text = String(body.text || "").trim().slice(0, 1800);
+      if (!text) return send(res, 400, { error: "Speech text is required." });
+      const speakAgent = String(body.agent || "BABU MASTER AI").slice(0, 64);
+      const voiceByAgent = {
+        "Personal Assistant": "Aoede", "Voice Assistant": "Kore",
+        "Coding Agent": "Charon", "Knowledge Agent": "Zephyr",
+        "Image Creator": "Leda", "App Builder": "Achird",
+        "Study Tutor": "Callirrhoe", "Trading Tutor": "Rasalgethi",
+        "Security Monitor": "Orus", "BABU MASTER AI": "Aoede"
+      };
+      const voiceName = voiceByAgent[speakAgent] || "Aoede";
+      const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: "Speak naturally in Hindi or Hinglish, warm and conversational. Text: " + text }] }],
+          generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } } }
+        }),
+        signal: AbortSignal.timeout(60000)
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const error = new Error(data?.error?.message || "Natural voice generation is unavailable.");
+        error.statusCode = response.status === 429 ? 503 : 502;
+        error.retryable = response.status === 429 || response.status >= 500;
+        throw error;
+      }
+      const part = data.candidates?.[0]?.content?.parts?.find(item => item.inlineData?.data);
+      if (!part?.inlineData?.data) throw new Error("Gemini TTS returned no audio.");
+      return send(res, 200, { audio_base64: part.inlineData.data, mime_type: part.inlineData.mimeType || "audio/L16;rate=24000", voice: voiceName });
+    }
     if (isLiveTokenRequest) {
       const liveAgent = String(body.agent || "BABU MASTER AI").slice(0, 64);
       const liveMemory = String(body.memory || "").trim().slice(0, 2500);
