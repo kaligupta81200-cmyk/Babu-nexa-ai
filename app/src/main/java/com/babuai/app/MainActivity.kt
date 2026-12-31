@@ -196,7 +196,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = 4 })
         root.addView(utilityRow)
         setContentView(root)
-        say("Namaste! Main BABU MASTER AI hoon. Main aapke liye sahi specialist agent chun sakta hoon. Apna sawaal poochhiye.")
+        val previousConversation = savedHistory()
+        if (previousConversation.length() == 0) {
+            say("Namaste! Main BABU MASTER AI hoon. Main aapke liye sahi specialist agent chun sakta hoon. Apna sawaal poochhiye.")
+        } else {
+            for (index in 0 until previousConversation.length()) {
+                val item = previousConversation.optJSONObject(index) ?: continue
+                val content = item.optString("content").trim()
+                if (content.isNotBlank()) say(content, item.optString("role") == "user")
+            }
+            say("Pichhli baatcheet yahin se jaari rakhein.")
+        }
         if(prefs.getBoolean("hands_free_enabled",false) && checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) {
             handler.postDelayed({ startHandsFree() },900)
         }
