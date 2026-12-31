@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">BABU NEXA AI</string>
+    <string name="babu_accessibility_description">Allows BABU to act on visible app controls only when you enable the service and give a command.</string>
+</resources>
