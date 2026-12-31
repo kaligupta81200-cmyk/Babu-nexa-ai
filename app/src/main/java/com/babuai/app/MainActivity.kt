@@ -328,21 +328,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }.setNegativeButton("Cancel", null).show()
     }
     private fun runAccessibilityCommand(action:String, value:String = ""): Boolean {
-        val intent = Intent(this, BabuControlService::class.java).putExtra("action", action).putExtra("value", value)
-        return try {
-            startService(intent)
-            val reply = when(action) {
-                "tap" -> "Screen par '$value' control tap karne ki koshish kar raha hoon."
-                "type" -> "Focused field mein text bharne ki koshish kar raha hoon."
-                "scroll_down" -> "Screen neeche scroll kar raha hoon."
-                "scroll_up" -> "Screen upar scroll kar raha hoon."
-                else -> "Back action kar raha hoon."
-            }
-            say(reply); speakAndResume(reply, "app-control"); true
-        } catch (e: Exception) {
-            say("App control start nahi hua. Accessibility permission enable karein.")
-            false
+        if (action == "tap" && Regex("(?i)\\b(pay|payment|send|buy|sell|trade|withdraw|transfer|delete|confirm|submit|place order|upi|otp|password)\\b|भुगतान|पैसे भेज|खरीद|बेच|ट्रेड|निकासी|हटाएं|डिलीट|पुष्टि").containsMatchIn(value)) {
+            AlertDialog.Builder(this).setTitle("Confirm action")
+                .setMessage("Ye action sensitive ho sakta hai: '$value'. Screen dekhkar aap khud confirm karein; BABU ise automatically tap nahi karega.")
+                .setPositiveButton("Cancel", null).setNegativeButton("I will do it myself", null).show()
+            return false
         }
+        val ok = BabuControlService.perform(action, value)
+        if (!ok) {
+            say("App Control active nahi hai ya screen par control nahi mila. Accessibility permission enable karke target app ki screen kholiye.")
+            return false
+        }
+        val reply = when(action) {
+            "tap" -> "'$value' control tap kar diya."
+            "type" -> "Focused field mein text bhar diya."
+            "scroll_down" -> "Screen neeche scroll kar di."
+            "scroll_up" -> "Screen upar scroll kar di."
+            else -> "Pichhli screen par aa gaya."
+        }
+        say(reply)
+        speakAndResume(reply, "app-control")
+        return true
     }
     private fun handlePhoneCommand(raw:String): Boolean {
         val command = raw.trim()
