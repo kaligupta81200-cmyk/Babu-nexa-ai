@@ -10,6 +10,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.speech.SpeechRecognizer
 import android.content.Intent
+import android.net.Uri
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -165,9 +166,69 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         next.put(JSONObject().put("role","assistant").put("content",assistant))
         prefs.edit().putString("chat_history",next.toString()).apply()
     }
+    private fun handlePhoneCommand(raw:String): Boolean {
+        val command = raw.trim()
+        try {
+            val dial = Regex("^(?:call|dial|phone|कॉल|फोन)\\s+([+0-9][+0-9\\s-]{5,})$").find(command)
+            if (dial != null) {
+                val number = dial.groupValues[1].replace(Regex("[^+0-9]"), "")
+                startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number))))
+                val reply = "Dialer khol diya hai. Number check karke call button aap dabaiye."
+                say(reply); speakAndResume(reply, "phone-dial"); return true
+            }
+            val whatsapp = Regex("^(?:whatsapp|व्हाट्सएप)\\s+([+0-9][+0-9\\s-]{7,})(?:\\s+(?:message|msg|मैसेज|बोलो|लिखो)\\s+(.+))?$", RegexOption.IGNORE_CASE).find(command)
+            if (whatsapp != null) {
+                val number = whatsapp.groupValues[1].replace(Regex("[^0-9]"), "")
+                val message = whatsapp.groupValues.getOrNull(2).orEmpty()
+                val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$number")).setPackage("com.whatsapp")
+                if (message.isNotBlank()) intent.putExtra("sms_body", message)
+                startActivity(intent)
+                val reply = if (message.isBlank()) "WhatsApp chat khol diya hai. Message aap type karke bhej sakte hain." else "WhatsApp mein message taiyar kar diya hai. Bhejne se pehle check kar lijiye."
+                say(reply); speakAndResume(reply, "phone-whatsapp"); return true
+            }
+            val sms = Regex("^(?:sms|संदेश)\\s+([+0-9][+0-9\\s-]{5,})\\s+(?:message|msg|मैसेज|लिखो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)
+            if (sms != null) {
+                val number = sms.groupValues[1].replace(Regex("[^+0-9]"), "")
+                val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(number))).putExtra("sms_body", sms.groupValues[2])
+                startActivity(intent)
+                val reply = "SMS draft khol diya hai. Bhejne se pehle message check kar lijiye."
+                say(reply); speakAndResume(reply, "phone-sms"); return true
+            }
+            val map = Regex("^(?:maps?|navigate|directions?|रास्ता|लोकेशन|मैप)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)
+            if (map != null) {
+                val destination = map.groupValues[1].trim()
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(destination))))
+                val reply = "$destination ke liye map khol diya hai."
+                say(reply); speakAndResume(reply, "phone-maps"); return true
+            }
+            val open = Regex("^(?:open|launch|खोलो|खोल|चलाओ)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)
+            if (open != null) {
+                val wanted = open.groupValues[1].trim().lowercase(Locale.ROOT)
+                val apps = packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
+                val match = apps.firstOrNull { app ->
+                    app.packageName != packageName &&
+                    packageManager.getLaunchIntentForPackage(app.packageName) != null &&
+                    packageManager.getApplicationLabel(app).toString().lowercase(Locale.ROOT).contains(wanted)
+                }
+                if (match != null) {
+                    startActivity(packageManager.getLaunchIntentForPackage(match.packageName)!!)
+                    val reply = "${packageManager.getApplicationLabel(match)} khol raha hoon."
+                    say(reply); speakAndResume(reply, "phone-open"); return true
+                }
+                val reply = "$wanted app nahi mili. App ka naam dobara boliye."
+                say(reply); speakAndResume(reply, "phone-open-missing"); return true
+            }
+        } catch (e: Exception) {
+            val reply = "Phone action nahi ho paya: " + (e.message ?: "app available nahi hai.")
+            say(reply); speakAndResume(reply, "phone-action-error"); return true
+        }
+        return false
+    }
+
     private fun ask(message:String) {
         processingRequest = true
         say(message,true)
+        if (handlePhoneCommand(message)) { processingRequest = false; return }
         if(backend.isBlank() || !backend.startsWith("https://")) { say("AI server abhi configure nahi hai. Server Settings mein deployed backend URL save karna hoga."); processingRequest=false; return }
         if(agent=="Image Creator") { createImage(message); return }
         say("$agent soch raha hai…")
