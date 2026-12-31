@@ -3,5 +3,5 @@
     <path android:fillColor="#00000000" android:strokeColor="#27D7F2" android:strokeWidth="4" android:pathData="M25,54 A29,29 0,1 1,83 54 A29,29 0,1 1,25 54"/>
     <path android:fillColor="#00000000" android:strokeColor="#F7C65B" android:strokeWidth="3" android:pathData="M17,42 C31,15 77,13 91,42 M17,66 C31,93 77,95 91,66"/>
     <path android:fillColor="#EAFBFF" android:pathData="M38,29h20c14,0 22,8 22,19 0,7 -4,12 -10,15 8,3 13,9 13,18 0,13 -10,20 -25,20H38z M49,40v18h9c7,0 11,-3 11,-9 0,-6 -4,-9 -11,-9z M49,69v21h10c8,0 13,-3 13,-11 0,-7 -5,-10 -13,-10z"/>
-    <circle android:fillColor="#27D7F2" android:cx="83" android:cy="26" android:radius="5"/>
+    <path android:fillColor="#27D7F2" android:pathData="M83,21 a5,5 0,1 0,0,10 a5,5 0,1 0,0,-10 Z"/>
 </vector>
