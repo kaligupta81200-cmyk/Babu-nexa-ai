@@ -22,28 +22,28 @@ const instructions = {
 
 function resolveAgent(requestedAgent, message) {
   if (requestedAgent !== "BABU MASTER AI") return requestedAgent;
-  const text = String(message || "").toLowerCase().normalize("NFC").replace(/\\s+/g, " ").trim();
+  const text = String(message || "").toLowerCase().normalize("NFC").replace(/\s+/g, " ").trim();
   // Route explicit specialist requests first, then infer intent. These are six
   // independent specialist roles coordinated by BABU MASTER AI.
   const explicit = [
-    ["Image Creator", /\\b(image creator|image agent|photo agent)\\b|इमेज क्रिएटर|फोटो एजेंट/],
-    ["App Builder", /\\b(app builder|app building agent)\\b|ऐप बिल्डर|एप बिल्डर/],
-    ["Coding Agent", /\\b(coding agent|code agent)\\b|कोडिंग एजेंट/],
-    ["Knowledge Agent", /\\b(knowledge agent)\\b|नॉलेज एजेंट/],
-    ["Study Tutor", /\\b(study tutor|tutor agent)\\b|स्टडी ट्यूटर/],
-    ["Security Monitor", /\\b(security monitor|security agent)\\b|सिक्योरिटी एजेंट/],
-    ["Personal Assistant", /\\b(personal assistant)\\b|पर्सनल असिस्टेंट/],
-    ["Voice Assistant", /\\b(voice assistant)\\b|वॉइस असिस्टेंट/]
+    ["Image Creator", /\b(image creator|image agent|photo agent)\b|इमेज क्रिएटर|फोटो एजेंट/],
+    ["App Builder", /\b(app builder|app building agent)\b|ऐप बिल्डर|एप बिल्डर/],
+    ["Coding Agent", /\b(coding agent|code agent)\b|कोडिंग एजेंट/],
+    ["Knowledge Agent", /\b(knowledge agent)\b|नॉलेज एजेंट/],
+    ["Study Tutor", /\b(study tutor|tutor agent)\b|स्टडी ट्यूटर/],
+    ["Security Monitor", /\b(security monitor|security agent)\b|सिक्योरिटी एजेंट/],
+    ["Personal Assistant", /\b(personal assistant)\b|पर्सनल असिस्टेंट/],
+    ["Voice Assistant", /\b(voice assistant)\b|वॉइस असिस्टेंट/]
   ];
   for (const [agent, pattern] of explicit) if (pattern.test(text)) return agent;
   const routes = [
-    ["Image Creator", /\\b(image|photo|picture|draw|drawing|illustration|logo|poster|wallpaper|banner)\\b|तस्वीर|चित्र|फोटो|इमेज|ड्रॉ|पोस्टर|लोगो/],
-    ["App Builder", /\\b(build an app|create an app|android app|apk|website|web app|application|make an app)\\b|app banao|app banana|ऐप बनाओ|एप बनाओ|ऐप बनाना|वेबसाइट बनाओ|एपीके/],
-    ["Coding Agent", /\\b(code|coding|program|bug|debug|javascript|kotlin|python|script|compile|error in code)\\b|कोड|प्रोग्राम|बग|एरर ठीक|कोडिंग|कंपाइल/],
-    ["Study Tutor", /\\b(study|homework|exam|teach|learn|lesson|quiz|explain this chapter|practice question)\\b|पढ़ाई|पढ़ाओ|समझाओ|होमवर्क|परीक्षा|अध्याय|सवाल हल|सीखना/],
-    ["Security Monitor", /\\b(security|secure|virus|malware|hacked|hack|privacy|password|scam|phishing)\\b|सुरक्षा|वायरस|हैक|पासवर्ड|धोखाधड़ी|फिशिंग/],
-    ["Personal Assistant", /\\b(reminder|remind me|schedule|plan|todo|appointment|daily task|organize my day)\\b|याद दिला|योजना|काम याद|रिमाइंडर|समय तय|आज का प्लान/],
-    ["Voice Assistant", /\\b(voice|speak|listen|pronounce|speech|read aloud|say this)\\b|आवाज़|बोलकर|उच्चारण|जोर से पढ़|बोलो/]
+    ["Image Creator", /\b(image|photo|picture|draw|drawing|illustration|logo|poster|wallpaper|banner)\b|तस्वीर|चित्र|फोटो|इमेज|ड्रॉ|पोस्टर|लोगो/],
+    ["App Builder", /\b(build an app|create an app|android app|apk|website|web app|application|make an app)\b|app banao|app banana|ऐप बनाओ|एप बनाओ|ऐप बनाना|वेबसाइट बनाओ|एपीके/],
+    ["Coding Agent", /\b(code|coding|program|bug|debug|javascript|kotlin|python|script|compile|error in code)\b|कोड|प्रोग्राम|बग|एरर ठीक|कोडिंग|कंपाइल/],
+    ["Study Tutor", /\b(study|homework|exam|teach|learn|lesson|quiz|explain this chapter|practice question)\b|पढ़ाई|पढ़ाओ|समझाओ|होमवर्क|परीक्षा|अध्याय|सवाल हल|सीखना/],
+    ["Security Monitor", /\b(security|secure|virus|malware|hacked|hack|privacy|password|scam|phishing)\b|सुरक्षा|वायरस|हैक|पासवर्ड|धोखाधड़ी|फिशिंग/],
+    ["Personal Assistant", /\b(reminder|remind me|schedule|plan|todo|appointment|daily task|organize my day)\b|याद दिला|योजना|काम याद|रिमाइंडर|समय तय|आज का प्लान/],
+    ["Voice Assistant", /\b(voice|speak|listen|pronounce|speech|read aloud|say this)\b|आवाज़|बोलकर|उच्चारण|जोर से पढ़|बोलो/]
   ];
   for (const [agent, pattern] of routes) if (pattern.test(text)) return agent;
   return "Knowledge Agent";
@@ -143,7 +143,7 @@ const COUNCIL_AGENTS = [
 
 function shouldRunAgentCouncil(message) {
   const text = String(message || "").toLowerCase();
-  return /\\b(all six agents|all agents|six agents|6 agents|multi.?agent|agent council|team of agents|sabhi\\s*(?:6|chhe)?\\s*agents?|saare\\s*(?:6|chhe)?\\s*agents?)\\b|सभी एजेंट|सारे एजेंट|छह एजेंट|6 एजेंट|मल्टी एजेंट|टीम के एजेंट/.test(text);
+  return /\b(all six agents|all agents|six agents|6 agents|multi.?agent|agent council|team of agents|sabhi\s*(?:6|chhe)?\s*agents?|saare\s*(?:6|chhe)?\s*agents?)\b|सभी एजेंट|सारे एजेंट|छह एजेंट|6 एजेंट|मल्टी एजेंट|टीम के एजेंट/.test(text);
 }
 
 function responseText(data) {
@@ -169,12 +169,12 @@ async function runAgentCouncil(message, history, memory) {
     if (!reply) throw new Error(agent + " returned an empty assessment.");
     return { agent, reply };
   }));
-  const combined = results.map(item => item.agent + ":\\n" + item.reply).join("\\n\\n");
+  const combined = results.map(item => item.agent + ":\n" + item.reply).join("\n\n");
   const finalData = await requestGemini([
     { role: "user", parts: [{ text:
       "You are BABU MASTER AI, the coordinator. Combine these six specialist assessments into one clear, non-contradictory answer. " +
       "Resolve conflicts, prioritize safety, do not repeat unnecessary details, and do not claim actions happened unless confirmed. " +
-      "Reply in the user's language.\\n\\nUSER REQUEST:\\n" + message + "\\n\\nSIX SPECIALIST ASSESSMENTS:\\n" + combined
+      "Reply in the user's language.\n\nUSER REQUEST:\n" + message + "\n\nSIX SPECIALIST ASSESSMENTS:\n" + combined
     }] }
   ], 1400);
   const reply = responseText(finalData);
