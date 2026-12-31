@@ -204,11 +204,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val open = Regex("^(?:(?:open|launch|खोलो|खोल|चलाओ)\\s+(.+)|(.+?)\\s+(?:open|khol|kholo|खोलो|खोल))$", RegexOption.IGNORE_CASE).find(command)
             if (open != null) {
                 val wanted = (open.groupValues[1].ifBlank { open.groupValues[2] }).trim().lowercase(Locale.ROOT)
+                val aliases = mapOf(
+                    "youtube" to "com.google.android.youtube", "यूट्यूब" to "com.google.android.youtube",
+                    "chrome" to "com.android.chrome", "क्रोम" to "com.android.chrome",
+                    "whatsapp" to "com.whatsapp", "व्हाट्सएप" to "com.whatsapp",
+                    "instagram" to "com.instagram.android", "इंस्टाग्राम" to "com.instagram.android",
+                    "facebook" to "com.facebook.katana", "फेसबुक" to "com.facebook.katana",
+                    "play store" to "com.android.vending", "प्ले स्टोर" to "com.android.vending",
+                    "gmail" to "com.google.android.gm", "जीमेल" to "com.google.android.gm",
+                    "maps" to "com.google.android.apps.maps", "मैप" to "com.google.android.apps.maps",
+                    "camera" to "com.android.camera", "कैमरा" to "com.android.camera",
+                    "settings" to "com.android.settings", "सेटिंग" to "com.android.settings",
+                    "messages" to "com.google.android.apps.messaging", "मैसेज" to "com.google.android.apps.messaging",
+                    "phone" to "com.google.android.dialer", "फोन" to "com.google.android.dialer"
+                )
+                val targetPackage = aliases[wanted]
                 val apps = packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
                 val match = apps.firstOrNull { app ->
                     app.packageName != packageName &&
                     packageManager.getLaunchIntentForPackage(app.packageName) != null &&
-                    packageManager.getApplicationLabel(app).toString().lowercase(Locale.ROOT).contains(wanted)
+                    (app.packageName == targetPackage ||
+                        packageManager.getApplicationLabel(app).toString().lowercase(Locale.ROOT).contains(wanted))
                 }
                 if (match != null) {
                     startActivity(packageManager.getLaunchIntentForPackage(match.packageName)!!)
