@@ -270,7 +270,8 @@ const server = http.createServer(async (req, res) => {
         "Security Monitor": "Orus",
         "BABU MASTER AI": "Aoede"
       };
-      const selectedVoice = liveVoiceByAgent[liveAgent] || "Aoede";
+      const requestedGender = String(body.voiceGender || "female").toLowerCase();
+      const selectedVoice = requestedGender === "male" ? "Charon" : requestedGender === "female" ? "Aoede" : (liveVoiceByAgent[liveAgent] || "Aoede");
       const setup = {
         model: "models/gemini-2.5-flash-native-audio-latest",
         generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: selectedVoice } } } },
