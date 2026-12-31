@@ -1,37 +1,60 @@
 package com.babuai.app
 
 import android.accessibilityservice.AccessibilityService
-import android.content.Intent
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 
 class BabuControlService : AccessibilityService() {
+    companion object {
+        @Volatile private var active: BabuControlService? = null
+        fun perform(action: String, value: String = ""): Boolean {
+            val service = active ?: return false
+            return service.execute(action, value)
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        active = this
+    }
+
+    override fun onDestroy() {
+        if (active === this) active = null
+        super.onDestroy()
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val action = intent?.getStringExtra("action").orEmpty()
-        val value = intent?.getStringExtra("value").orEmpty()
+    private fun execute(action: String, value: String): Boolean {
         val root = rootInActiveWindow
         val ok = when (action) {
             "tap" -> root?.let { clickText(it, value) } ?: false
             "type" -> root?.let { setFocusedText(it, value) } ?: false
-            "scroll_down" -> root?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) ?: false
-            "scroll_up" -> root?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) ?: false
+            "scroll_down" -> root?.let { scroll(it, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) } ?: false
+            "scroll_up" -> root?.let { scroll(it, AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) } ?: false
             "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
             else -> false
         }
-        Toast.makeText(this, if (ok) "BABU: action ki koshish ki" else "BABU: control nahi ho paya; screen ya permission check karein", Toast.LENGTH_SHORT).show()
-        stopSelf(startId)
-        return START_NOT_STICKY
+        Toast.makeText(this, if (ok) "BABU: action kiya gaya" else "BABU: control nahi ho paya; screen check karein", Toast.LENGTH_SHORT).show()
+        return ok
+    }
+
+    private fun scroll(node: AccessibilityNodeInfo, action: Int): Boolean {
+        if (node.isScrollable && node.isEnabled && node.performAction(action)) return true
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            if (scroll(child, action)) return true
+        }
+        return false
     }
 
     private fun clickText(node: AccessibilityNodeInfo, wanted: String): Boolean {
-        val needle = wanted.trim().lowercase()
+        val needle = wanted.trim()
         if (needle.isBlank()) return false
-        val candidates = node.findAccessibilityNodeInfosByText(wanted)
+        val candidates = node.findAccessibilityNodeInfosByText(needle)
         for (candidate in candidates) {
             var current: AccessibilityNodeInfo? = candidate
             while (current != null) {
