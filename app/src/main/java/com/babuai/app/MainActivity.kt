@@ -109,6 +109,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { voiceSettings() }
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = 5 })
         root.addView(settingsRow)
+        root.addView(Button(this).apply {
+            text = "🤖 Enable App Control"
+            styleButton(this, true)
+            setOnClickListener { controlSettings() }
+        })
         liveVoiceButton = Button(this).apply {
             text = "▶  Start Live Voice (Beta)"
             styleButton(this, true)
@@ -315,8 +320,39 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         next.put(JSONObject().put("role","assistant").put("content",assistant))
         prefs.edit().putString("chat_history",next.toString()).apply()
     }
+    private fun controlSettings() {
+        AlertDialog.Builder(this).setTitle("BABU App Control")
+            .setMessage("App ke andar tap, type aur scroll karne ke liye Android Accessibility permission zaroori hai. Ye permission aap khud Settings mein enable karein. BABU visible screen content padh sakta hai; password, OTP, payment aur trading confirmation aap khud karein.")
+            .setPositiveButton("Open Accessibility Settings") { _, _ ->
+                startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }.setNegativeButton("Cancel", null).show()
+    }
+    private fun runAccessibilityCommand(action:String, value:String = ""): Boolean {
+        val intent = Intent(this, BabuControlService::class.java).putExtra("action", action).putExtra("value", value)
+        return try {
+            startService(intent)
+            val reply = when(action) {
+                "tap" -> "Screen par '$value' control tap karne ki koshish kar raha hoon."
+                "type" -> "Focused field mein text bharne ki koshish kar raha hoon."
+                "scroll_down" -> "Screen neeche scroll kar raha hoon."
+                "scroll_up" -> "Screen upar scroll kar raha hoon."
+                else -> "Back action kar raha hoon."
+            }
+            say(reply); speakAndResume(reply, "app-control"); true
+        } catch (e: Exception) {
+            say("App control start nahi hua. Accessibility permission enable karein.")
+            false
+        }
+    }
     private fun handlePhoneCommand(raw:String): Boolean {
         val command = raw.trim()
+        val tap = Regex("^(?:tap|click|press|dabao|दबाओ|टैप करो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)
+        if (tap != null) return runAccessibilityCommand("tap", tap.groupValues[1].trim())
+        val type = Regex("^(?:type|enter|likho|लिखो|टाइप करो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)
+        if (type != null) return runAccessibilityCommand("type", type.groupValues[1].trim())
+        if (Regex("^(?:scroll down|neeche scroll|नीचे स्क्रोल)$", RegexOption.IGNORE_CASE).matches(command)) return runAccessibilityCommand("scroll_down")
+        if (Regex("^(?:scroll up|upar scroll|ऊपर स्क्रोल)$", RegexOption.IGNORE_CASE).matches(command)) return runAccessibilityCommand("scroll_up")
+        if (Regex("^(?:go back|back|पीछे जाओ)$", RegexOption.IGNORE_CASE).matches(command)) return runAccessibilityCommand("back")
         try {
             val dial = Regex("^(?:call|dial|phone|कॉल|फोन)\\s+([+0-9][+0-9\\s-]{5,})$").find(command)
             if (dial != null) {
