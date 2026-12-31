@@ -35,6 +35,7 @@ function resolveAgent(requestedAgent, message) {
     ["Knowledge Agent", /\b(knowledge agent)\b|नॉलेज एजेंट/],
     ["Study Tutor", /\b(study tutor|tutor agent)\b|स्टडी ट्यूटर/],
     ["Security Monitor", /\b(security monitor|security agent)\b|सिक्योरिटी एजेंट/],
+    ["Trading Tutor", /\b(trading tutor|trading agent|vantage|forex|stock market|share market)\b|ट्रेडिंग ट्यूटर|शेयर बाजार|शेयर मार्केट|फॉरेक्स/],
     ["Personal Assistant", /\b(personal assistant)\b|पर्सनल असिस्टेंट/],
     ["Voice Assistant", /\b(voice assistant)\b|वॉइस असिस्टेंट/]
   ];
@@ -45,6 +46,7 @@ function resolveAgent(requestedAgent, message) {
     ["Coding Agent", /\b(code|coding|program|bug|debug|javascript|kotlin|python|script|compile|error in code)\b|कोड|प्रोग्राम|बग|एरर ठीक|कोडिंग|कंपाइल/],
     ["Study Tutor", /\b(study|homework|exam|teach|learn|lesson|quiz|explain this chapter|practice question)\b|पढ़ाई|पढ़ाओ|समझाओ|होमवर्क|परीक्षा|अध्याय|सवाल हल|सीखना/],
     ["Security Monitor", /\b(security|secure|virus|malware|hacked|hack|privacy|password|scam|phishing)\b|सुरक्षा|वायरस|हैक|पासवर्ड|धोखाधड़ी|फिशिंग/],
+    ["Trading Tutor", /\b(vantage|trading|trade|forex|currency pair|stock market|share market|nifty|sensex|banknifty|candlestick|support and resistance|buy or sell|market (?:up|down|fall|rise))\b|ट्रेडिंग|शेयर बाजार|शेयर मार्केट|निफ्टी|सेंसेक्स|कैंडल|तेजी|मंदी|बाजार गिरेगा|बाजार बढ़ेगा|खरीदूं|बेचूं/],
     ["Personal Assistant", /\b(reminder|remind me|schedule|plan|todo|appointment|daily task|organize my day)\b|याद दिला|योजना|काम याद|रिमाइंडर|समय तय|आज का प्लान/],
     ["Voice Assistant", /\b(voice|speak|listen|pronounce|speech|read aloud|say this)\b|आवाज़|बोलकर|उच्चारण|जोर से पढ़|बोलो/]
   ];
