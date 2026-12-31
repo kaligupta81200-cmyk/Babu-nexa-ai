@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
@@ -191,7 +192,58 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun handlePhoneCommand(raw: String): Boolean {
+        val command = raw.trim()
+        try {
+            val dial = Regex("^(?:call|dial|phone|कॉल|फोन)\\s+([+0-9][+0-9\\s-]{5,})$", RegexOption.IGNORE_CASE).find(command)
+            if (dial != null) {
+                val number = dial.groupValues[1].replace(Regex("[^+0-9]"), "")
+                startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                speak("Dialer khol diya hai. Number check karke call button dabaiye.")
+                return true
+            }
+            val whatsapp = Regex("^(?:whatsapp|व्हाट्सएप)\\s+([+0-9][+0-9\\s-]{7,})(?:\\s+(?:message|msg|मैसेज|लिखो)\\s+(.+))?$", RegexOption.IGNORE_CASE).find(command)
+            if (whatsapp != null) {
+                val number = whatsapp.groupValues[1].replace(Regex("[^0-9]"), "")
+                val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$number")).setPackage("com.whatsapp").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val message = whatsapp.groupValues.getOrNull(2).orEmpty()
+                if (message.isNotBlank()) intent.putExtra("sms_body", message)
+                startActivity(intent)
+                speak("WhatsApp khol diya hai. Message check karke khud bhejiye.")
+                return true
+            }
+            val map = Regex("^(?:maps?|navigate|directions?|रास्ता|लोकेशन|मैप)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)
+            if (map != null) {
+                val destination = map.groupValues[1].trim()
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(destination))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                speak("$destination ke liye map khol diya hai.")
+                return true
+            }
+            val open = Regex("^(?:open|launch|खोलो|खोल|चलाओ)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)
+            if (open != null) {
+                val wanted = open.groupValues[1].trim().lowercase(Locale.ROOT)
+                val apps = packageManager.getInstalledApplications(0)
+                val match = apps.firstOrNull { app ->
+                    app.packageName != packageName &&
+                    packageManager.getLaunchIntentForPackage(app.packageName) != null &&
+                    packageManager.getApplicationLabel(app).toString().lowercase(Locale.ROOT).contains(wanted)
+                }
+                if (match != null) {
+                    val launch = packageManager.getLaunchIntentForPackage(match.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(launch)
+                    speak(packageManager.getApplicationLabel(match).toString() + " khol raha hoon.")
+                } else speak("$wanted app nahi mili.")
+                return true
+            }
+        } catch (e: Exception) {
+            speak("Phone ka kaam nahi ho paya. " + (e.message ?: "Dobara koshish karein."))
+            return true
+        }
+        return false
+    }
+
     private fun processCommand(command: String) {
+        if (handlePhoneCommand(command)) return
         busy = true
         thread {
             var connection: HttpURLConnection? = null
