@@ -138,7 +138,7 @@ async function requestGemini(contents, maxTokens = 1200, model = MODEL, response
 
 const COUNCIL_AGENTS = [
   "Personal Assistant", "Voice Assistant", "Coding Agent",
-  "Knowledge Agent", "Study Tutor", "Security Monitor"
+  "Knowledge Agent", "Image Creator", "App Builder"
 ];
 
 function shouldRunAgentCouncil(message) {
