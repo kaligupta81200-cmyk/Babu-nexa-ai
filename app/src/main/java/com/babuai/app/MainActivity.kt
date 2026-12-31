@@ -34,7 +34,7 @@ import java.util.Locale
 import kotlin.concurrent.thread
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
-    private val agents = listOf("BABU MASTER AI","Personal Assistant","Voice Assistant","Coding Agent","Knowledge Agent","Image Creator","App Builder","Study Tutor","Security Monitor")
+    private val agents = listOf("BABU MASTER AI","Personal Assistant","Voice Assistant","Coding Agent","Knowledge Agent","Image Creator","App Builder","Study Tutor","Trading Tutor","Security Monitor")
     private var agent = agents[0]
     private lateinit var log: LinearLayout
     private lateinit var entry: EditText
@@ -87,7 +87,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(2, 3, 2, 0)
         })
         hero.addView(TextView(this).apply {
-            text = "6 SPECIALIST AGENTS  •  VOICE + AI"
+            text = "6 CORE AGENTS + TRADING TUTOR  •  VOICE + AI"
             textSize = 10f
             letterSpacing = 0.08f
             setTextColor(0xFF7DD3FC.toInt())
