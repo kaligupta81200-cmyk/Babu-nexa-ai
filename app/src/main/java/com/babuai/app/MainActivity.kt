@@ -447,7 +447,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 val memory=prefs.getString("user_memory","") ?: ""
                 val payload=JSONObject().put("message",message).put("agent",agent).put("history",savedHistory()).put("memory",memory)
-                c=(URL(backend).openConnection() as HttpURLConnection).apply { requestMethod="POST"; connectTimeout=15000; readTimeout=60000; doOutput=true; setRequestProperty("Content-Type","application/json") }
+                c=(URL(backend).openConnection() as HttpURLConnection).apply { requestMethod="POST"; connectTimeout=10000; readTimeout=40000; doOutput=true; setRequestProperty("Content-Type","application/json") }
                 c.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
                 val code=c.responseCode; val body=(if(code in 200..299)c.inputStream else c.errorStream).bufferedReader().use{it.readText()}
                 val result=JSONObject(body)
@@ -629,7 +629,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 val speakUrl = backend.removeSuffix("/api/chat") + "/api/speak"
                 connection = (URL(speakUrl).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"; connectTimeout = 12000; readTimeout = 65000
+                    requestMethod = "POST"; connectTimeout = 10000; readTimeout = 40000
                     doOutput = true; setRequestProperty("Content-Type", "application/json")
                 }
                 val payload = JSONObject().put("text", text).put("agent", agent).put("voiceGender", prefs.getString("voice_gender", "female"))
