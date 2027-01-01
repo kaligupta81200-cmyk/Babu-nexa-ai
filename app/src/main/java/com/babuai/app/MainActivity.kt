@@ -621,6 +621,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             prefs.edit().remove("pending_reminder_text").remove("pending_reminder_minutes").apply()
         }
     } }
+    // Neural AI voice only: Gemini first, OpenAI fallback. Never use robotic phone TTS.
     private fun speakAndResume(text:String, utteranceId:String) {
         processingRequest = true
         if (text.isBlank()) { processingRequest = false; return }
@@ -629,34 +630,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 val speakUrl = backend.removeSuffix("/api/chat") + "/api/speak"
                 connection = (URL(speakUrl).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"; connectTimeout = 10000; readTimeout = 40000
+                    requestMethod = "POST"; connectTimeout = 10000; readTimeout = 70000
                     doOutput = true; setRequestProperty("Content-Type", "application/json")
                 }
                 val payload = JSONObject().put("text", text).put("agent", agent).put("voiceGender", prefs.getString("voice_gender", "female"))
                 connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
                 val body = (if (code in 200..299) connection.inputStream else connection.errorStream).bufferedReader().use { it.readText() }
-                if (code !in 200..299) error("Natural voice service unavailable (HTTP $code)")
-                val audio = Base64.decode(JSONObject(body).optString("audio_base64"), Base64.DEFAULT)
-                if (audio.isEmpty()) error("Natural voice returned empty audio.")
-                val wav = pcmToWav(audio, 24000, 1, 16)
-                val audioFile = java.io.File(cacheDir, "babu_voice_$utteranceId.wav")
-                audioFile.writeBytes(wav)
+                if (code !in 200..299) error("Natural AI voice unavailable (HTTP $code)")
+                val json = JSONObject(body)
+                val audio = Base64.decode(json.optString("audio_base64"), Base64.DEFAULT)
+                if (audio.isEmpty()) error("Natural AI voice returned empty audio.")
+                val mime = json.optString("mime_type")
+                val playable = if (mime.startsWith("audio/L16") || mime.startsWith("audio/pcm")) pcmToWav(audio, 24000, 1, 16) else audio
+                val extension = if (mime.startsWith("audio/mpeg")) "mp3" else "wav"
+                val audioFile = java.io.File(cacheDir, "babu_voice_$utteranceId.$extension")
+                audioFile.writeBytes(playable)
                 runOnUiThread {
                     try {
                         val player = android.media.MediaPlayer()
                         player.setDataSource(audioFile.absolutePath)
                         player.setOnCompletionListener { it.release(); audioFile.delete(); processingRequest = false }
-                        player.setOnErrorListener { mp, _, _ -> mp.release(); audioFile.delete(); processingRequest = false; fallbackPhoneVoice(text, utteranceId); true }
+                        player.setOnErrorListener { mp, _, _ -> mp.release(); audioFile.delete(); processingRequest = false; toast("Natural AI voice playback failed. Please try again."); true }
                         player.prepare()
                         player.start()
                     } catch (e: Exception) {
                         audioFile.delete()
-                        fallbackPhoneVoice(text, utteranceId)
+                        processingRequest = false
+                        toast("Natural AI voice playback failed. Please try again.")
                     }
                 }
             } catch (e: Exception) {
-                runOnUiThread { fallbackPhoneVoice(text, utteranceId) }
+                runOnUiThread { processingRequest = false; toast("Natural AI voice is temporarily unavailable. Please try again.") }
             } finally { connection?.disconnect() }
         }
     }
