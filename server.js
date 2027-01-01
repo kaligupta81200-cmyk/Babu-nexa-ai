@@ -293,7 +293,9 @@ const server = http.createServer(async (req, res) => {
         "Trading Tutor": { female: "Laomedeia", male: "Iapetus" },
         "Security Monitor": { female: "Vindemiatrix", male: "Alnilam" }
       };
-      const requestedVoice = String(body.voiceGender || "female").toLowerCase() === "male" ? "male" : "female";
+      const requestedVoiceMode = String(body.voiceGender || "female").toLowerCase();
+      const bothVoiceByAgent = { "Voice Assistant": "male", "Coding Agent": "male", "App Builder": "male", "Trading Tutor": "male" };
+      const requestedVoice = requestedVoiceMode === "both" ? (bothVoiceByAgent[speakAgent] || "female") : (requestedVoiceMode === "male" ? "male" : "female");
       const voiceName = (voicesByAgent[speakAgent] || voicesByAgent["BABU MASTER AI"])[requestedVoice];
       const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent", {
         method: "POST",
@@ -332,7 +334,9 @@ const server = http.createServer(async (req, res) => {
         "Trading Tutor": { female: "Laomedeia", male: "Iapetus" },
         "Security Monitor": { female: "Vindemiatrix", male: "Alnilam" }
       };
-      const requestedGender = String(body.voiceGender || "female").toLowerCase() === "male" ? "male" : "female";
+      const requestedGenderMode = String(body.voiceGender || "female").toLowerCase();
+      const bothLiveVoiceByAgent = { "Voice Assistant": "male", "Coding Agent": "male", "App Builder": "male", "Trading Tutor": "male" };
+      const requestedGender = requestedGenderMode === "both" ? (bothLiveVoiceByAgent[liveAgent] || "female") : (requestedGenderMode === "male" ? "male" : "female");
       const selectedVoice = (liveVoicesByAgent[liveAgent] || liveVoicesByAgent["BABU MASTER AI"])[requestedGender];
       const setup = {
         model: "models/gemini-2.5-flash-native-audio-latest",
