@@ -121,13 +121,13 @@ async function requestGemini(contents, maxTokens = 1200, model = MODEL, response
     }
     if (response.ok) return await response.json();
     lastStatus = response.status;
-    const retryable = response.status === 429 || response.status >= 500;
-    if (!retryable || attempt === 2) {
+    const retryable = response.status >= 500;
+    if (response.status === 429 || !retryable || attempt === 1) {
       const data = await response.json().catch(() => ({}));
-      const error = new Error(retryable ? "Gemini service is busy or quota-limited. Please try again later." :
+      const error = new Error(response.status === 429 ? "Gemini quota limit reached. Check AI Studio usage and billing, then try again." :
         response.status === 401 || response.status === 403 ? "Gemini API authentication failed. Check the server API key." :
-        "Gemini request could not be completed.");
-      error.statusCode = retryable ? 503 : 502;
+        retryable ? "Gemini service is busy. Please try again." : "Gemini request could not be completed.");
+      error.statusCode = response.status === 429 || retryable ? 503 : 502;
       error.retryable = retryable;
       error.upstreamStatus = response.status;
       console.error("Gemini API error", response.status, (data?.error?.message || "unknown").slice(0, 180));
