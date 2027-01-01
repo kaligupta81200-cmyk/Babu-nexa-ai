@@ -297,25 +297,44 @@ const server = http.createServer(async (req, res) => {
       const bothVoiceByAgent = { "Voice Assistant": "male", "Coding Agent": "male", "App Builder": "male", "Trading Tutor": "male" };
       const requestedVoice = requestedVoiceMode === "both" ? (bothVoiceByAgent[speakAgent] || "female") : (requestedVoiceMode === "male" ? "male" : "female");
       const voiceName = (voicesByAgent[speakAgent] || voicesByAgent["BABU MASTER AI"])[requestedVoice];
-      const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: "Speak naturally in Hindi or Hinglish, warm and conversational. Text: " + text }] }],
-          generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } } }
-        }),
-        signal: AbortSignal.timeout(60000)
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        const error = new Error(data?.error?.message || "Natural voice generation is unavailable.");
-        error.statusCode = response.status === 429 ? 503 : 502;
-        error.retryable = response.status === 429 || response.status >= 500;
-        throw error;
+      // Prefer Gemini neural speech, then OpenAI neural speech. Never fall back to robotic device TTS.
+      try {
+        const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: "Speak naturally in Hindi or Hinglish, warm and conversational. Text: " + text }] }],
+            generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } } }
+          }),
+          signal: AbortSignal.timeout(60000)
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data?.error?.message || "Gemini neural voice unavailable.");
+        const part = data.candidates?.[0]?.content?.parts?.find(item => item.inlineData?.data);
+        if (!part?.inlineData?.data) throw new Error("Gemini TTS returned no audio.");
+        return send(res, 200, { audio_base64: part.inlineData.data, mime_type: part.inlineData.mimeType || "audio/L16;rate=24000", voice: voiceName, provider: "gemini" });
+      } catch (geminiError) {
+        console.warn("Gemini neural TTS unavailable; trying OpenAI neural TTS:", String(geminiError.message || "").slice(0, 140));
       }
-      const part = data.candidates?.[0]?.content?.parts?.find(item => item.inlineData?.data);
-      if (!part?.inlineData?.data) throw new Error("Gemini TTS returned no audio.");
-      return send(res, 200, { audio_base64: part.inlineData.data, mime_type: part.inlineData.mimeType || "audio/L16;rate=24000", voice: voiceName });
+      if (process.env.OPENAI_API_KEY) {
+        const openAiVoice = requestedVoice === "male" ? "onyx" : "nova";
+        const response = await fetch("https://api.openai.com/v1/audio/speech", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + process.env.OPENAI_API_KEY },
+          body: JSON.stringify({ model: process.env.OPENAI_TTS_MODEL || "tts-1-hd", voice: openAiVoice, input: text, response_format: "mp3", instructions: "Speak fluent natural Hindi or Hinglish in a warm, expressive, human-like conversational style. Avoid a robotic or announcer-like delivery." }),
+          signal: AbortSignal.timeout(60000)
+        });
+        if (response.ok) {
+          const audio = Buffer.from(await response.arrayBuffer()).toString("base64");
+          return send(res, 200, { audio_base64: audio, mime_type: "audio/mpeg", voice: openAiVoice, provider: "openai" });
+        }
+        const details = await response.text().catch(() => "");
+        console.error("OpenAI TTS error", response.status, details.slice(0, 160));
+      }
+      const error = new Error("Natural neural voice is temporarily unavailable. Please try again.");
+      error.statusCode = 503;
+      error.retryable = true;
+      throw error;
     }
     if (isLiveTokenRequest) {
       const liveAgent = String(body.agent || "BABU MASTER AI").slice(0, 64);
