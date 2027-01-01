@@ -238,6 +238,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         engine.setPitch(pitches[profile])
         engine.setSpeechRate(rates[profile])
     }
+    private fun parseApiJson(body: String, code: Int): JSONObject {
+        val trimmed = body.trim()
+        if (!trimmed.startsWith("{")) {
+            val preview = trimmed.take(160).replace("\\s+".toRegex(), " ")
+            throw IllegalStateException("Server ne JSON ke bajay HTML/text bheja (HTTP $code). Backend URL/deploy check karein. $preview")
+        }
+        return try { JSONObject(trimmed) }
+        catch (e: Exception) { throw IllegalStateException("Server ka JSON jawab valid nahi hai (HTTP $code).") }
+    }
     private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
     private fun styleButton(button: Button, primary: Boolean = false) {
         val colors = if (primary) intArrayOf(0xFF3478F6.toInt(), 0xFF6254D9.toInt())
@@ -450,7 +459,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 c=(URL(backend).openConnection() as HttpURLConnection).apply { requestMethod="POST"; connectTimeout=10000; readTimeout=40000; doOutput=true; setRequestProperty("Content-Type","application/json") }
                 c.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
                 val code=c.responseCode; val body=(if(code in 200..299)c.inputStream else c.errorStream).bufferedReader().use{it.readText()}
-                val result=JSONObject(body)
+                val result=parseApiJson(body, code)
                 if(code !in 200..299) error(result.optString("error","HTTP $code"))
                 if (!result.has("reply")) error(result.optString("error", "AI service se jawab nahi mila."))
                 val answer=result.optString("reply","Jawab nahi mila.")
@@ -474,7 +483,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 c.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
                 val code=c.responseCode
                 val body=(if(code in 200..299)c.inputStream else c.errorStream).bufferedReader().use{it.readText()}
-                val result=JSONObject(body)
+                val result=parseApiJson(body, code)
                 if(code !in 200..299) error(result.optString("error","Image generation failed."))
                 val encoded=result.optString("image_base64")
                 if(encoded.isBlank()) error("Image service returned no image.")
@@ -517,7 +526,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 connection.outputStream.use { it.write(tokenPayload.toString().toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
                 val body = (if (code in 200..299) connection.inputStream else connection.errorStream).bufferedReader().use { it.readText() }
-                val result = JSONObject(body)
+                val result = parseApiJson(body, code)
                 if (code !in 200..299) error(result.optString("error", "Live token failed (HTTP $code)"))
                 val token = result.optString("token")
                 if (token.isBlank()) error("Live token missing")
@@ -638,7 +647,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val code = connection.responseCode
                 val body = (if (code in 200..299) connection.inputStream else connection.errorStream).bufferedReader().use { it.readText() }
                 if (code !in 200..299) error("Natural AI voice unavailable (HTTP $code)")
-                val json = JSONObject(body)
+                val json = parseApiJson(body, code)
                 val audio = Base64.decode(json.optString("audio_base64"), Base64.DEFAULT)
                 if (audio.isEmpty()) error("Natural AI voice returned empty audio.")
                 val mime = json.optString("mime_type")
