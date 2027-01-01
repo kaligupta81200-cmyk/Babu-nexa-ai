@@ -117,7 +117,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         liveVoiceButton = Button(this).apply {
             text = "▶  Start Live Voice (Beta)"
             styleButton(this, true)
-            isEnabled = false
+            setOnClickListener { toggleLiveVoice() }
         }
         root.addView(liveVoiceButton)
         root.addView(TextView(this).apply {
@@ -499,7 +499,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
     private fun toggleLiveVoice() {
         if (handsFree) stopHandsFree()
-        if (liveVoice != null) { liveVoice?.stop(); liveVoice = null; avatarView.setSpeaking(false); avatarView.setListening(false); liveVoiceButton.text = "Live Voice OFF (AI voice disabled)"; toast("Live voice band ho gaya"); return }
+        if (liveVoice != null) { liveVoice?.stop(); liveVoice = null; avatarView.setSpeaking(false); avatarView.setListening(false); liveVoiceButton.text = "▶ Live Voice (Beta)"; toast("Live voice band ho gaya"); return }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 46); return
         }
@@ -621,14 +621,58 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             prefs.edit().remove("pending_reminder_text").remove("pending_reminder_minutes").apply()
         }
     } }
-    // AI-generated speech is disabled. All spoken replies use Android phone TTS locally.
     private fun speakAndResume(text:String, utteranceId:String) {
         processingRequest = true
         if (text.isBlank()) { processingRequest = false; return }
-        fallbackPhoneVoice(text, utteranceId)
+        thread {
+            var connection: HttpURLConnection? = null
+            try {
+                val speakUrl = backend.removeSuffix("/api/chat") + "/api/speak"
+                connection = (URL(speakUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"; connectTimeout = 10000; readTimeout = 40000
+                    doOutput = true; setRequestProperty("Content-Type", "application/json")
+                }
+                val payload = JSONObject().put("text", text).put("agent", agent).put("voiceGender", prefs.getString("voice_gender", "female"))
+                connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val body = (if (code in 200..299) connection.inputStream else connection.errorStream).bufferedReader().use { it.readText() }
+                if (code !in 200..299) error("Natural voice service unavailable (HTTP $code)")
+                val audio = Base64.decode(JSONObject(body).optString("audio_base64"), Base64.DEFAULT)
+                if (audio.isEmpty()) error("Natural voice returned empty audio.")
+                val wav = pcmToWav(audio, 24000, 1, 16)
+                val audioFile = java.io.File(cacheDir, "babu_voice_$utteranceId.wav")
+                audioFile.writeBytes(wav)
+                runOnUiThread {
+                    try {
+                        val player = android.media.MediaPlayer()
+                        player.setDataSource(audioFile.absolutePath)
+                        player.setOnCompletionListener { it.release(); audioFile.delete(); processingRequest = false }
+                        player.setOnErrorListener { mp, _, _ -> mp.release(); audioFile.delete(); processingRequest = false; fallbackPhoneVoice(text, utteranceId); true }
+                        player.prepare()
+                        player.start()
+                    } catch (e: Exception) {
+                        audioFile.delete()
+                        fallbackPhoneVoice(text, utteranceId)
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { fallbackPhoneVoice(text, utteranceId) }
+            } finally { connection?.disconnect() }
+        }
+    }
+    private fun pcmToWav(pcm: ByteArray, sampleRate: Int, channels: Int, bitsPerSample: Int): ByteArray {
+        val byteRate = sampleRate * channels * bitsPerSample / 8
+        val out = java.io.ByteArrayOutputStream()
+        val header = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        header.put("RIFF".toByteArray(Charsets.US_ASCII)); header.putInt(36 + pcm.size)
+        header.put("WAVE".toByteArray(Charsets.US_ASCII)); header.put("fmt ".toByteArray(Charsets.US_ASCII))
+        header.putInt(16); header.putShort(1); header.putShort(channels.toShort())
+        header.putInt(sampleRate); header.putInt(byteRate); header.putShort((channels * bitsPerSample / 8).toShort())
+        header.putShort(bitsPerSample.toShort()); header.put("data".toByteArray(Charsets.US_ASCII)); header.putInt(pcm.size)
+        out.write(header.array()); out.write(pcm); return out.toByteArray()
     }
     private fun fallbackPhoneVoice(text:String, utteranceId:String) {
-        if (!ttsReady || tts == null) { processingRequest = false; toast("Phone Hindi voice is not ready. Enable a Hindi voice in Android Text-to-speech settings."); return }
+        if (!ttsReady || tts == null) { processingRequest = false; toast("Natural voice service unavailable and phone TTS is not ready."); return }
         applyAgentVoice()
         tts?.setOnUtteranceProgressListener(object: UtteranceProgressListener() {
             override fun onStart(id:String?) {}
@@ -643,14 +687,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val selected = prefs.getString("voice_gender", "female") ?: "female"
         val gender = RadioGroup(this).apply {
             orientation = RadioGroup.VERTICAL
-            addView(RadioButton(this@MainActivity).apply { id = 1; text = "Phone voice — available female voice"; setTextColor(Color.WHITE); isChecked = selected == "female" })
-            addView(RadioButton(this@MainActivity).apply { id = 2; text = "Phone voice — available male voice"; setTextColor(Color.WHITE); isChecked = selected == "male" })
-            addView(RadioButton(this@MainActivity).apply { id = 3; text = "Automatic — agent ke hisaab se phone voice"; setTextColor(Color.WHITE); isChecked = selected == "both" })
+            addView(RadioButton(this@MainActivity).apply { id = 1; text = "Female voice — मीठी और नैचुरल"; setTextColor(Color.WHITE); isChecked = selected == "female" })
+            addView(RadioButton(this@MainActivity).apply { id = 2; text = "Male voice — गहरी और दमदार"; setTextColor(Color.WHITE); isChecked = selected == "male" })
+            addView(RadioButton(this@MainActivity).apply { id = 3; text = "Both — agent ke hisaab se male/female"; setTextColor(Color.WHITE); isChecked = selected == "both" })
         }
         val pitch = SeekBar(this).apply { max = 100; progress = ((prefs.getFloat("tts_pitch", if (selected == "male") 0.92f else 1.02f) - 0.5f) * 100).toInt().coerceIn(0, 100) }
         val rate = SeekBar(this).apply { max = 100; progress = ((prefs.getFloat("tts_rate", 0.95f) - 0.5f) * 100).toInt().coerceIn(0, 100) }
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 8, 28, 0); addView(gender); addView(TextView(this@MainActivity).apply { text = "Voice pitch"; setTextColor(Color.WHITE) }); addView(pitch); addView(TextView(this@MainActivity).apply { text = "Speaking speed"; setTextColor(Color.WHITE) }); addView(rate); addView(TextView(this@MainActivity).apply { text = "AI-generated voice is OFF. BABU uses only your phone's installed Hindi voice."; setTextColor(0xFFB9C5D8.toInt()) }) }
-        AlertDialog.Builder(this).setTitle("BABU Voice Settings").setMessage("Choose the phone voice. AI-generated voice is disabled.").setView(content).setPositiveButton("Save & Test") { _, _ ->
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 8, 28, 0); addView(gender); addView(TextView(this@MainActivity).apply { text = "Voice pitch"; setTextColor(Color.WHITE) }); addView(pitch); addView(TextView(this@MainActivity).apply { text = "Speaking speed"; setTextColor(Color.WHITE) }); addView(rate); addView(TextView(this@MainActivity).apply { text = "Natural AI voice needs internet. Phone fallback depends on installed Hindi voices."; setTextColor(0xFFB9C5D8.toInt()) }) }
+        AlertDialog.Builder(this).setTitle("BABU Voice Settings").setMessage("Choose your preferred voice").setView(content).setPositiveButton("Save & Test") { _, _ ->
             val chosen = when (gender.checkedRadioButtonId) { 2 -> "male"; 3 -> "both"; else -> "female" }
             val p = 0.5f + pitch.progress / 100f; val r = 0.5f + rate.progress / 100f
             prefs.edit().putString("voice_gender", chosen).putFloat("tts_pitch", p).putFloat("tts_rate", r).apply()
